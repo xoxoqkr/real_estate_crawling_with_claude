@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.realestate.weekly</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>@PROJECT@/run_weekly.sh</string>
+  </array>
+  <key>WorkingDirectory</key><string>@PROJECT@</string>
+  <!-- 매주 월요일 09:00. 그 시각에 맥이 잠들어 있었다면 깨어난 뒤 한 번 실행됩니다. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key><integer>1</integer>
+    <key>Hour</key><integer>9</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key><string>@HOME@/Library/Logs/realestate-weekly.log</string>
+  <key>StandardErrorPath</key><string>@HOME@/Library/Logs/realestate-weekly.log</string>
+</dict>
+</plist>

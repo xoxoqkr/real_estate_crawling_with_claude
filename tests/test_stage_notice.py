@@ -255,3 +255,53 @@ def test_fixture_titles_classify_without_errors():
     for name, ad in [("gwanak_list.html", sn.GwanakAdapter), ("gwangjin_list.html", sn.GwangjinAdapter)]:
         for n in ad().parse_list((FIX / name).read_text(encoding="utf-8")):
             assert sn.classify(n)[0] in ("대상", "무관", "확인필요", "해석불가")
+
+
+# ---------------------------------------------------------------- 구로구 어댑터
+def test_guro_parse_list_fixture():
+    items = sn.GuroAdapter().parse_list((FIX / "guro_list.html").read_text(encoding="utf-8"))
+    assert len(items) == 10
+    first = items[0]
+    assert first.gu == "구로구" and first.date == "2026-12-04"
+    assert first.title == "남구로역세권 공공임대주택 재개발 정비사업 보상계획 열람・공고"  # 끝의 NEW 제거
+    assert first.url.startswith("https://www.guro.go.kr/www/selectBbsNttGosiView.do?bbsNo=663&nttNo=")
+    assert all(n.detail_id for n in items)
+
+
+def test_guro_gosi_becomes_target_with_source_and_date():
+    items = sn.GuroAdapter().parse_list((FIX / "guro_list.html").read_text(encoding="utf-8"))
+    n = next(i for i in items if "구로주공아파트" in i.title)
+    assert n.is_gosi and n.source == "구로구 고시 제2026-182호"
+    result, info = sn.classify(n)
+    assert result == "대상"
+    assert (info["단계"], info["구역키워드"], info["사업유형"]) == ("추진위원회", "구로주공아파트", "재건축")
+    assert n.date == "2026-12-03"
+
+
+def test_guro_detail_has_no_notice_date_so_posting_date_is_used():
+    text = sn.GuroAdapter.parse_detail((FIX / "guro_detail.html").read_text(encoding="utf-8"))
+    assert "구로주공아파트 재건축정비사업 조합설립추진위원회 승인" in text
+    assert sn.notice_date(text) == ""  # 본문이 첨부에 있어 고시일 줄이 없다 → merge가 작성일을 쓴다
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("고척동 241-157번지 일원 가로주택정비사업 조합설립인가 및 지형도면 고시", "대상"),
+    ("구로동 719번지 일대 주택정비형 재개발사업 조합설립추진위원회 승인 고시", "대상"),
+    ("한효아파트 재건축정비사업 추진위원회 예비감사 재선거 선거인명부 열람 공고", "무관"),
+    ("남구로역세권 공공임대주택 재개발 정비사업 보상계획 열람・공고", "무관"),
+    ("오류동 4번지 일대 주택정비형 재개발사업 조합설립주민협의체 부위원장(주민대표) 선거 선거인명부 열람공고", "무관"),
+])
+def test_guro_titles(title, expected):
+    num = "서울특별시 구로구 고시 제2026-1호" if expected == "대상" else "서울특별시 구로구 공고 제2026-1호"
+    assert sn.classify(N(title, number=num, gu="구로구"))[0] == expected
+
+
+def test_youngdeungpo_has_no_adapter():
+    assert "영등포구" not in sn.ADAPTERS  # robots.txt 전체 차단
+
+
+def test_zone_name_in_square_brackets():
+    n = N("관리처분계획(변경)인가 고시 [천왕역세권 공공임대주택 도시정비형 재개발사업]", number="서울특별시 구로구 고시 제2025-151호", gu="구로구")
+    result, info = sn.classify(n)
+    assert result == "대상" and info["단계"] == "관리처분인가" and info["변경"] is True
+    assert info["구역명"].startswith("천왕역세권")

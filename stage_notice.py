@@ -204,7 +204,41 @@ class GwangjinAdapter(Adapter):
         return out
 
 
-ADAPTERS = {a.gu: a for a in (GwanakAdapter, GwangjinAdapter)}
+class GuroAdapter(Adapter):
+    """구로구 고시공고 게시판(bbsNo=663). 목록은 GET, 제목 검색은 searchCnd=SJ + searchKrwd.
+
+    robots.txt가 첨부파일 저장소(/repository/bbs/663/)를 막으므로 첨부(hwpx)는 받지 않고 게시판 화면만 읽는다.
+    본문이 첨부 안에 있어 상세 페이지에는 고시일이 없고, 그래서 고시일은 작성일(게시일)을 쓴다.
+    """
+    gu = "구로구"
+    base = "https://www.guro.go.kr"
+    LIST = "/www/selectBbsNttList.do"
+    VIEW = "/www/selectBbsNttGosiView.do?bbsNo=663&nttNo={id}&key=1791"
+
+    def fetch_list(self, keyword: str, page: int) -> str:
+        q = urlencode({"bbsNo": "663", "key": "1791", "searchCnd": "SJ", "searchKrwd": keyword, "pageIndex": page})
+        r = self.session.get(f"{self.base}{self.LIST}?{q}", timeout=30)
+        r.raise_for_status()
+        return r.text
+
+    def parse_list(self, page_html: str) -> list[Notice]:
+        out = []
+        for tr in _rows(lhtml.fromstring(page_html)):
+            c = [_text(td) for td in tr.xpath("./td")]
+            if len(c) < 6:
+                continue
+            m = re.search(r"nttNo=(\d+)", " ".join(tr.xpath(".//a/@href")))
+            nid = m.group(1) if m else ""
+            # 열: 번호, 구분, 고시공고번호, 제목, 부서, 작성일. 새 글은 제목 끝에 NEW가 붙는다
+            title = re.sub(r"\s*NEW$", "", c[3])
+            out.append(Notice(gu=self.gu, number=c[2], title=title, date=_date(c[5]),
+                              url=self.base + self.VIEW.format(id=nid) if nid else "", detail_id=nid,
+                              extra={"부서": c[4], "구분": c[1]}))
+        return out
+
+
+# 영등포구는 robots.txt가 'Disallow: /'(전체 차단)라 어댑터를 만들지 않았다. 구청 사이트를 자동 수집하지 않고 서울시 자료와 수동 입력을 쓴다.
+ADAPTERS = {a.gu: a for a in (GwanakAdapter, GwangjinAdapter, GuroAdapter)}
 
 
 # ---------------------------------------------------------------- 공통 해석
@@ -224,9 +258,9 @@ def stage_text(title: str) -> str:
 def zone_name(title: str, gu: str = "") -> str:
     """제목에서 구역명(사업 종류 앞부분)을 뽑는다. 앞부분이 비면 괄호 안을 본다."""
     t = clean_title(title)
-    t = re.sub(r"^(서울특별시\s*)?(관악구|광진구)?\s*", "", t)
+    t = re.sub(r"^(서울특별시\s*)?(관악구|광진구|구로구|영등포구)?\s*", "", t)
     t = re.sub(r"^\(가칭\)\s*", "", t)
-    for part in [t] + re.findall(r"\(([^)]*)\)", t):
+    for part in [t] + re.findall(r"\(([^)]*)\)", t) + re.findall(r"\[([^\]]*)\]", t):  # 구역명이 (…) 또는 […] 안에 있기도 함
         m = BIZ.search(part)
         name = (part[:m.start()] if m else "").strip(" ,·-")
         name = re.sub(r"\s*(일대|일원)$", "", name)

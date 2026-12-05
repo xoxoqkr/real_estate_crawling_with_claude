@@ -296,8 +296,9 @@ def test_guro_titles(title, expected):
     assert sn.classify(N(title, number=num, gu="구로구"))[0] == expected
 
 
-def test_youngdeungpo_has_no_adapter():
-    assert "영등포구" not in sn.ADAPTERS  # robots.txt 전체 차단
+@pytest.mark.parametrize("gu", ["영등포구", "동작구"])
+def test_blocked_districts_have_no_adapter(gu):
+    assert gu not in sn.ADAPTERS  # robots.txt가 자동 수집을 막음 (영등포구: 전체 차단, 동작구: 미등록 봇 전체 차단)
 
 
 def test_zone_name_in_square_brackets():
@@ -305,3 +306,91 @@ def test_zone_name_in_square_brackets():
     result, info = sn.classify(n)
     assert result == "대상" and info["단계"] == "관리처분인가" and info["변경"] is True
     assert info["구역명"].startswith("천왕역세권")
+
+
+# ---------------------------------------------------------------- 영등포구 (저장된 HTML만 해석)
+YDP = sn.OFFLINE_ADAPTERS["영등포구"]
+
+
+def test_ydp_parse_list_fixture():
+    items = YDP().parse_list((FIX / "ydp_list.html").read_text(encoding="utf-8"))
+    assert len(items) == 10
+    first = items[0]
+    assert (first.gu, first.number, first.date) == ("영등포구", "서울특별시 영등포구 공고 제2026-2368호", "2026-12-04")
+    assert first.detail_id == "40354" and "notAncmtMgtNo=40354" in first.url and first.url.startswith("https://www.ydp.go.kr/")
+    assert first.extra["부서"] == "재개발사업과"
+    assert all(n.detail_id for n in items)
+
+
+def test_ydp_page_kind_and_detail_id():
+    ad = YDP()
+    assert ad.page_kind((FIX / "ydp_list.html").read_text(encoding="utf-8")) == "list"
+    assert ad.page_kind((FIX / "ydp_detail.html").read_text(encoding="utf-8")) == "detail"
+    assert ad.page_kind("<html><body><table><caption>다른 표</caption></table></body></html>") == ""
+    assert ad.detail_id("<!-- saved from url=(0087)https://www.ydp.go.kr/www/selectEminwonView.do?menuFlag=01&notAncmtMgtNo=40354&key=2851 -->") == "40354"
+    assert ad.detail_id("<html></html>") == ""
+
+
+def test_ydp_parse_detail_excludes_attachments():
+    text = YDP.parse_detail((FIX / "ydp_detail.html").read_text(encoding="utf-8"))
+    assert "당산현대2차아파트 소규모재건축정비사업" in text and "재개발사업과" in text
+    assert "hwpx" not in text and "공람의견서" not in text  # 첨부(파일 행)는 읽지 않는다
+
+
+def test_ydp_titles_classified():
+    items = {n.number[-9:]: n for n in YDP().parse_list((FIX / "ydp_list.html").read_text(encoding="utf-8"))}
+    by_title = {n.title[:12]: n for n in items.values()}
+    gosi = next(n for n in items.values() if "신길동 3922번지" in n.title)
+    result, info = sn.classify(gosi)
+    assert result == "대상" and gosi.is_gosi and gosi.source == "영등포구 고시 제2026-193호"
+    assert (info["단계"], info["구역키워드"], info["사업유형"]) == ("추진위원회", "신길동3922번지", "주택정비형 재개발")
+    r2, i2 = sn.classify(next(n for n in items.values() if "신길16-2구역" in n.title))
+    assert r2 == "대상" and (i2["단계"], i2["구역키워드"]) == ("추진위원회", "신길16-2")
+    # 공람공고, 주민참여단 모집, 옥외광고물, 사업추진 철회 안내는 단계 정보가 아니다
+    for n in items.values():
+        if n is not gosi and "신길16-2구역" not in n.title:
+            assert sn.classify(n)[0] in ("무관", "해석불가"), n.title
+
+
+def test_ydp_has_no_online_fetch():
+    import pytest
+    ad = YDP()
+    with pytest.raises(RuntimeError, match="자동 수집"):
+        ad.fetch_list("정비", 1)
+    with pytest.raises(RuntimeError, match="자동 수집"):
+        ad.fetch_detail(sn.Notice(gu="영등포구", number="", title="", date="", url=""))
+    assert "영등포구" not in sn.ADAPTERS  # 주간 자동 실행 대상이 아님
+
+
+def test_ydp_collect_from_saved_links_detail_to_list(tmp_path):
+    lst = tmp_path / "list.html"
+    lst.write_text((FIX / "ydp_list.html").read_text(encoding="utf-8"), encoding="utf-8")
+    det = tmp_path / "detail.html"  # 브라우저가 남기는 'saved from url' 주석이 있는 상세 파일
+    det.write_text("<!-- saved from url=(0087)https://www.ydp.go.kr/www/selectEminwonView.do?menuFlag=01&notAncmtMgtNo=40354&key=2851 -->\n"
+                   + (FIX / "ydp_detail.html").read_text(encoding="utf-8"), encoding="utf-8")
+    junk = tmp_path / "junk.html"
+    junk.write_text("<html><body>목록도 상세도 아님</body></html>", encoding="utf-8")
+    out = sn.collect_from_saved("영등포구", [lst, det, junk])
+    assert len(out) == 10
+    linked = next(n for n in out if n.detail_id == "40354")
+    assert "경미한 변경신고" in linked.detail_text
+    assert sum(1 for n in out if n.detail_text) == 1
+
+
+def test_ydp_collect_from_saved_falls_back_to_notice_number(tmp_path):
+    lst = tmp_path / "list.html"
+    lst.write_text((FIX / "ydp_list.html").read_text(encoding="utf-8"), encoding="utf-8")
+    det = tmp_path / "detail.html"  # 주석 없이 저장된 상세: 본문 속 공고번호로 잇는다
+    det.write_text((FIX / "ydp_detail.html").read_text(encoding="utf-8"), encoding="utf-8")
+    out = sn.collect_from_saved("영등포구", [lst, det])
+    assert sum(1 for n in out if n.detail_text) == 1
+
+
+def test_ydp_merge_writes_gosi_row(tmp_path):
+    items = YDP().parse_list((FIX / "ydp_list.html").read_text(encoding="utf-8"))
+    csv_path = tmp_path / "zone_stage.csv"
+    st = sn.merge(items, csv_path)["영등포구"]
+    assert st["추가"] == 2 and st["읽음"] == 10
+    rows = list(csv.DictReader(open(csv_path, encoding="utf-8-sig")))
+    r = next(x for x in rows if x["구역키워드"] == "신길동3922번지")
+    assert (r["자치구"], r["단계"], r["확인일"], r["출처"]) == ("영등포구", "추진위원회", "2026-11-19", "영등포구 고시 제2026-193호")

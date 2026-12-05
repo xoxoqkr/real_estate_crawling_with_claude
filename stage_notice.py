@@ -146,7 +146,10 @@ class GwanakAdapter(Adapter):
         if not self._csrf:
             r = self.session.get(self.base + self.LIST, timeout=30)
             r.raise_for_status()
-            v = lhtml.fromstring(r.text).xpath("//form[@id='BbsNewFVo']//input[@name='csrfToken']/@value")
+            doc = lhtml.fromstring(r.text)
+            # 2026-12 이전에는 폼 입력칸, 이후에는 <meta name="_csrf">에 있음 (둘 다 csrfToken 필드로 보내면 통함)
+            v = (doc.xpath("//form[@id='BbsNewFVo']//input[@name='csrfToken']/@value")
+                 or doc.xpath("//meta[@name='_csrf']/@content"))
             if not v:
                 raise RuntimeError("관악구 게시판 csrfToken을 찾지 못함 (게시판 구조 변경?)")
             self._csrf = v[0]
@@ -236,10 +239,172 @@ class GuroAdapter(Adapter):
                               extra={"부서": c[4], "구분": c[1]}))
         return out
 
+# """
+# class YdpAdapter(Adapter):
+#     """영등포구 고시공고(selectEminwonList.do). **내려받기 없이 사람이 브라우저로 저장한 HTML만 해석한다.**
 
-# 영등포구는 robots.txt가 'Disallow: /'(전체 차단)라 어댑터를 만들지 않았다. 구청 사이트를 자동 수집하지 않고 서울시 자료와 수동 입력을 쓴다.
-ADAPTERS = {a.gu: a for a in (GwanakAdapter, GwangjinAdapter, GuroAdapter)}
+#     영등포구청 robots.txt가 'Disallow: /'(전체 차단)이고 목록 요청에 csSignature(요청 서명)가 붙어 있어 자동 수집하지 않는다.
+#     사용: 브라우저에서 목록·상세 페이지를 'HTML만' 저장한 뒤
+#       python stage_notice.py --gu 영등포구 --from-html ydp_list.html ydp_detail.html
+#     첨부파일(hwpx 등)은 읽지 않는다. 고시일 줄이 없으면 등록일을 쓴다.
+#     """
+#     gu = "영등포구"
+#     base = "https://www.ydp.go.kr"
+#     OFFLINE = "robots.txt가 전체 차단이라 자동 수집을 하지 않습니다. 브라우저로 저장한 HTML을 --from-html로 읽으세요."
 
+#     def fetch_list(self, keyword: str, page: int) -> str:
+#         raise RuntimeError(self.OFFLINE)
+
+#     def fetch_detail(self, notice: Notice) -> str:
+#         raise RuntimeError(self.OFFLINE)
+
+#     @staticmethod
+#     def page_kind(page_html: str) -> str:
+#         """저장된 페이지가 'list' 인지 'detail' 인지 (표 캡션으로). 모르면 ''."""
+#         doc = lhtml.fromstring(page_html)
+#         cap = " ".join(_text(c) for c in doc.xpath("//table//caption"))
+#         return "list" if "목록" in cap else "detail" if "상세보기" in cap else ""
+
+#     @staticmethod
+#     def detail_id(page_html: str) -> str:
+#         """상세 페이지의 notAncmtMgtNo. 브라우저가 파일 첫머리에 남기는 'saved from url' 주석에서 찾는다."""
+#         m = re.search(r"notAncmtMgtNo=(\d+)", page_html[:2000])
+#         return m.group(1) if m else ""
+
+#     def parse_list(self, page_html: str) -> list[Notice]:
+#         out = []
+#         for tr in _rows(lhtml.fromstring(page_html)):
+#             c = [_text(td) for td in tr.xpath("./td")]
+#             if len(c) < 4:
+#                 continue
+#             href = (tr.xpath(".//a/@href") or [""])[0]
+#             m = re.search(r"notAncmtMgtNo=(\d+)", href)
+#             nid = m.group(1) if m else ""
+#             # 열: 공고번호, 제목, 담당부서, 등록일
+#             out.append(Notice(gu=self.gu, number=c[0], title=c[1], date=_date(c[3]),
+#                               url=href if href.startswith("http") else self.base + href, detail_id=nid,
+#                               extra={"부서": c[2]}))
+#         return out
+
+#     @staticmethod
+#     def parse_detail(page_html: str) -> str:
+#         """본문 표(div.bbs__view)의 글자. '파일' 행(첨부)은 뺀다."""
+#         doc = lhtml.fromstring(page_html)
+#         rows = doc.xpath("//div[contains(@class,'bbs__view')]//table//tr") or doc.xpath("//table//tr")
+#         parts = []
+#         for tr in rows:
+#             cells = [_text(x) for x in tr.xpath("./th|./td")]
+#             if cells and cells[0] == "파일":
+#                 continue
+#             parts.append(" ".join(c for c in cells if c))
+#         return " ".join(p for p in parts if p)
+
+
+# # 자동 수집 어댑터. 영등포구(robots.txt 'Disallow: /')와 동작구(알려진 봇·검색엔진 외 '*'에 'Disallow: /')는 여기 넣지 않는다.
+# # 영등포구는 저장된 HTML만 읽는 YdpAdapter를 OFFLINE_ADAPTERS로 따로 두고, 동작구는 서울시 자료와 수동 입력(출처 '수동')을 쓴다.
+# ADAPTERS = {a.gu: a for a in (GwanakAdapter, GwangjinAdapter, GuroAdapter)}
+# OFFLINE_ADAPTERS = {YdpAdapter.gu: YdpAdapter}
+# """
+class YdpAdapter(Adapter):
+    """영등포구 고시공고(selectEminwonList.do). 온라인 자동 수집과 저장된 HTML(--from-html) 모두 지원."""
+    gu = "영등포구"
+    base = "https://www.ydp.go.kr"
+    LIST = "/www/selectEminwonList.do"
+    MENU_PARAMS = {"menuFlag": "01", "key": "2851"}
+    delay = (5.0, 8.0)
+    _sig = ""
+
+    def _signature(self) -> str:
+        """최초 목록 페이지에서 csSignature 값을 추출해 세션에 유지한다."""
+        if not self._sig:
+            q = urlencode(self.MENU_PARAMS)
+            r = self.session.get(f"{self.base}{self.LIST}?{q}", timeout=30)
+            r.raise_for_status()
+            doc = lhtml.fromstring(r.text)
+            # hidden input 또는 페이지 내 링크의 csSignature 파라미터 추출
+            sig = doc.xpath("//input[@name='csSignature']/@value")
+            if sig:
+                self._sig = sig[0]
+            else:
+                m = re.search(r"csSignature=([^&\"']+)", r.text)
+                self._sig = m.group(1) if m else ""
+            self.wait()
+        return self._sig
+
+    def fetch_list(self, keyword: str, page: int) -> str:
+        sig = self._signature()
+        params = {
+            **self.MENU_PARAMS,
+            "pageIndex": page,
+            "searchCnd": "B_Subject",       # 제목 검색 (전체는 all)
+            "searchKrwd": keyword,
+        }
+        if sig:
+            params["csSignature"] = sig
+        r = self.session.get(f"{self.base}{self.LIST}?{urlencode(params)}", timeout=30)
+        r.raise_for_status()
+        return r.text
+
+    def fetch_detail(self, notice: Notice) -> str:
+        # parse_list에서 href를 추출할 때 이미 csSignature가 포함된 전체 URL이 생성됨
+        r = self.session.get(notice.url, timeout=30)
+        r.raise_for_status()
+        return r.text
+
+    @staticmethod
+    def page_kind(page_html: str) -> str:
+        """저장된 페이지가 'list' 인지 'detail' 인지 (표 캡션으로). 모르면 ''."""
+        doc = lhtml.fromstring(page_html)
+        cap = " ".join(_text(c) for c in doc.xpath("//table//caption"))
+        return "list" if "목록" in cap else "detail" if "상세보기" in cap else ""
+
+    @staticmethod
+    def detail_id(page_html: str) -> str:
+        """상세 페이지의 notAncmtMgtNo. 브라우저가 파일 첫머리에 남기는 'saved from url' 주석에서 찾는다."""
+        m = re.search(r"notAncmtMgtNo=(\d+)", page_html[:2000])
+        return m.group(1) if m else ""
+
+    def parse_list(self, page_html: str) -> list[Notice]:
+        out = []
+        for tr in _rows(lhtml.fromstring(page_html)):
+            c = [_text(td) for td in tr.xpath("./td")]
+            if len(c) < 4:
+                continue
+            href = (tr.xpath(".//a/@href") or [""])[0]
+            m = re.search(r"notAncmtMgtNo=(\d+)", href)
+            nid = m.group(1) if m else ""
+            # href가 './selectEminwonView.do?...' 형태의 상대경로일 경우 '/www/' 경로 보정
+            if href.startswith("./"):
+                full_url = f"{self.base}/www/{href[2:]}"
+            elif href.startswith("http"):
+                full_url = href
+            elif href.startswith("/"):
+                full_url = f"{self.base}{href}"
+            else:
+                full_url = f"{self.base}/www/{href}"
+
+            # 열: 공고번호, 제목, 담당부서, 등록일
+            out.append(Notice(gu=self.gu, number=c[0], title=c[1], date=_date(c[3]),
+                              url=full_url, detail_id=nid,
+                              extra={"부서": c[2]}))
+        return out
+
+    @staticmethod
+    def parse_detail(page_html: str) -> str:
+        """본문 표(div.bbs__view)의 글자. '파일' 행(첨부)은 뺀다."""
+        doc = lhtml.fromstring(page_html)
+        rows = doc.xpath("//div[contains(@class,'bbs__view')]//table//tr") or doc.xpath("//table//tr")
+        parts = []
+        for tr in rows:
+            cells = [_text(x) for x in tr.xpath("./th|./td")]
+            if cells and cells[0] == "파일":
+                continue
+            parts.append(" ".join(c for c in cells if c))
+        return " ".join(p for p in parts if p)
+
+
+ADAPTERS = {a.gu: a for a in (GwanakAdapter, GwangjinAdapter, GuroAdapter, YdpAdapter)}
+OFFLINE_ADAPTERS = {YdpAdapter.gu: YdpAdapter}
 
 # ---------------------------------------------------------------- 공통 해석
 def clean_title(title: str) -> str:
@@ -468,6 +633,34 @@ def collect_from_json(path: Path) -> list[Notice]:
     return out
 
 
+def collect_from_saved(gu: str, files: list[Path]) -> list[Notice]:
+    """브라우저로 저장한 목록·상세 HTML에서 읽는다 (네트워크 안 씀). 상세는 notAncmtMgtNo나 공고번호로 목록과 잇는다."""
+    ad = OFFLINE_ADAPTERS[gu]()
+    items: list[Notice] = []
+    details: list[tuple[str, str]] = []  # (id, 본문)
+    for f in files:
+        page = Path(f).read_text(encoding="utf-8", errors="replace")
+        kind = ad.page_kind(page)
+        if kind == "list":
+            items += ad.parse_list(page)
+        elif kind == "detail":
+            details.append((ad.detail_id(page), ad.parse_detail(page)))
+        else:
+            print(f"  {Path(f).name}: 목록도 상세도 아닌 파일이라 건너뜀")
+    seen, out = set(), []
+    for n in items:
+        if n.detail_id not in seen:
+            seen.add(n.detail_id)
+            out.append(n)
+    for did, text in details:
+        hit = next((n for n in out if did and n.detail_id == did), None) or next((n for n in out if n.number and n.number in text), None)
+        if hit:
+            hit.detail_text = text
+        else:
+            print("  상세 페이지를 목록의 어느 항목과도 잇지 못함 (목록 페이지도 함께 넣어 주세요)")
+    return out
+
+
 def main():
     from match_auctions import load_config
     ap = argparse.ArgumentParser(description="구청 고시로 zone_stage.csv의 사업 단계 최신화")
@@ -475,6 +668,8 @@ def main():
     ap.add_argument("--pages", type=int, default=1, help="키워드별로 읽을 쪽 수 (기본 1, 처음에는 3 정도)")
     ap.add_argument("--keywords", default=",".join(KEYWORDS), help="제목 검색어 (쉼표 구분)")
     ap.add_argument("--from-json", nargs="*", help="브라우저로 저장한 게시판 묶음 JSON (네트워크 안 씀)")
+    ap.add_argument("--from-html", nargs="*", help="브라우저로 저장한 목록·상세 HTML (영등포구 등 자동 수집을 안 하는 구). --gu와 함께")
+    ap.add_argument("--gu", help="--from-html의 구 이름 (예: 영등포구)")
     ap.add_argument("--dry-run", action="store_true", help="zone_stage.csv에 쓰지 않음")
     args = ap.parse_args()
     cfg = load_config()
@@ -482,7 +677,12 @@ def main():
 
     notices: list[Notice] = []
     failed = {}
-    if args.from_json:
+    if args.from_html:
+        if args.gu not in OFFLINE_ADAPTERS:
+            ap.error(f"--gu는 {', '.join(OFFLINE_ADAPTERS)} 중 하나여야 합니다")
+        notices += collect_from_saved(args.gu, [Path(p) for p in args.from_html])
+        print(f"[{args.gu}] 저장된 파일에서 게시물 {len(notices)}건 읽음")
+    elif args.from_json:
         for p in args.from_json:
             notices += collect_from_json(Path(p))
     else:
@@ -492,7 +692,7 @@ def main():
         targets = [g for g in districts if g in ADAPTERS]
         skipped = [g for g in districts if g not in ADAPTERS]
         if skipped:
-            print(f"어댑터가 없어 건너뜀: {', '.join(skipped)} (구청마다 게시판 형식이 달라 구별로 추가해야 함)")
+            print(f"어댑터가 없어 건너뜀: {', '.join(skipped)} (robots.txt가 막았거나 아직 만들지 않음. 서울시 자료·수동 입력을 쓰고, 영등포구는 --gu 영등포구 --from-html 로 저장한 파일을 읽을 수 있음)")
         for i, gu in enumerate(targets):
             if i:
                 time.sleep(random.uniform(6, 10))

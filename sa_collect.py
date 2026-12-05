@@ -144,6 +144,17 @@ def browser_session(cfg: dict, headed: bool):
             ctx.close()
 
 
+def region_ok(rows: list[list[str]], gu: str) -> bool:
+    """첫 쪽 결과가 요청한 구의 물건인지. 소재지(둘째 칸)에 '서울특별시 <구> '가 들어 있는 행이 90% 미만이면 거짓.
+
+    구 선택이 간헐적으로 적용되지 않아 서울 전체(4,600건 이상)를 수집한 적이 있어, 어긋나면 쪽을 넘기기 전에 멈춘다.
+    """
+    if not rows:  # 해당 구에 물건이 없는 경우
+        return True
+    hit = sum(1 for r in rows if len(r) > 1 and f"서울특별시 {gu} " in r[1])
+    return hit / len(rows) >= 0.9  # 여러 구에 걸친 소재지 등 예외를 조금 허용
+
+
 def collect(cfg: dict, districts: list[str], page, per_page: int = 150) -> list:
     cfg["input"].mkdir(parents=True, exist_ok=True)
     saved = []
@@ -155,23 +166,33 @@ def collect(cfg: dict, districts: list[str], page, per_page: int = 150) -> list:
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
     for gu in districts:
-        page.goto(SEARCH_URL, wait_until="domcontentloaded")
-        info = page.evaluate(JS_SET_REGION, [SEOUL_CODE, gu])
-        if info.get("error"):
-            print(f"  {gu}: 구 이름을 찾지 못함, 건너뜀")
+        first = None
+        for attempt in (1, 2):  # 구 선택이 안 먹었으면 한 번만 다시 시도
+            page.goto(SEARCH_URL, wait_until="domcontentloaded")
+            info = page.evaluate(JS_SET_REGION, [SEOUL_CODE, gu])
+            if info.get("error"):
+                break
+            res = page.evaluate(JS_FETCH_PAGE, [RESULT_AJAX, 1, per_page])
+            if res["status"] == 200 and region_ok(res["rows"], gu):
+                first = res
+                break
+            print(f"  {gu}: 첫 쪽이 {gu} 물건이 아님(총 {res.get('total')}건), {'다시 시도' if attempt == 1 else '건너뜀'}")
+            time.sleep(random.uniform(6, 10))
+        if first is None:
+            if info.get("error"):
+                print(f"  {gu}: 구 이름을 찾지 못함, 건너뜀")
             continue
-        rows, pg, total = [], 1, None
-        while True:
+        rows, pg, total = list(first["rows"]), 1, first["total"]
+        while len(rows) < total and first["rows"]:
+            pg += 1
+            time.sleep(random.uniform(3, 6))  # 사람이 넘기는 정도의 간격
             res = page.evaluate(JS_FETCH_PAGE, [RESULT_AJAX, pg, per_page])
             if res["status"] != 200:
                 print(f"  {gu} {pg}쪽: HTTP {res['status']}, 중단")
                 break
-            total = res["total"] if total is None else total
-            rows += res["rows"]
-            if not res["rows"] or len(rows) >= total:
+            if not res["rows"]:
                 break
-            pg += 1
-            time.sleep(random.uniform(3, 6))  # 사람이 넘기는 정도의 간격
+            rows += res["rows"]
         path = cfg["input"] / f"speed_{gu}_{stamp}.html"
         write_html(path, rows)
         saved.append(path)

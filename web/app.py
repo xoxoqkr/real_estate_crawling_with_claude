@@ -20,8 +20,11 @@ SHOW = ["상태", "입주권단계", "판정", "신규", "구", "구역명", "�
         "매각기일", "사건번호", "대지권평", "메모"]
 
 
+STORE_VERSION = 3  # webstore.py의 저장소 클래스가 바뀌면 올린다 (재배포 후에도 예전 객체가 캐시에 남는 것을 막음)
+
+
 @st.cache_resource
-def store():
+def _store(version: int):
     try:  # 로컬 실행 때는 .env.credential에서 Supabase 값을 읽는다 (배포 환경은 Secrets 사용)
         from dotenv import load_dotenv
         load_dotenv(Path(__file__).resolve().parent.parent / ".env.credential")
@@ -32,6 +35,10 @@ def store():
     except Exception:
         secrets = {}
     return make_store(secrets, os.environ)
+
+
+def store():
+    return _store(STORE_VERSION)
 
 
 @st.cache_data(ttl=60)

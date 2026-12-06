@@ -402,27 +402,63 @@ class YdpAdapter(Adapter):
             parts.append(" ".join(c for c in cells if c))
         return " ".join(p for p in parts if p)
 
-
 class DongjakAdapter(Adapter):
-    """동작구 고시공고. **내려받기 없이 사람이 브라우저로 저장한 HTML만 해석한다.**
-
-    동작구청 robots.txt는 이름이 나열된 봇 외에 '*'를 전체 차단하므로 자동 수집하지 않는다.
-    게시판 화면(dongjak.go.kr)은 껍데기이고 실제 목록·본문은 iframe(dongjak.eminwon.seoul.kr)에서 불러온다.
-    브라우저가 iframe 내용을 '<저장한 이름>_files/OfrNotAncmtLSub.html'로 함께 저장하므로, 껍데기 HTML을 넘기면
-    그 폴더에서 목록·본문을 찾아 읽는다. (iframe 파일을 직접 넘겨도 된다.)
-    사용: python stage_notice.py --gu 동작구 --from-html dongjak_list.html dongjak_detail.html
-    첨부파일(pdf 등)은 읽지 않는다. 목록의 긴 제목은 '...'로 잘려 있어, 상세를 함께 넘기면 제목 전체를 쓴다.
-    """
+    """동작구 고시공고(dongjak.eminwon.seoul.kr 새올전자민원창구). 온라인 자동 수집과 저장된 HTML 모두 지원."""
     gu = "동작구"
     base = "https://dongjak.eminwon.seoul.kr"
-    OFFLINE = "robots.txt가 자동 수집을 막아 내려받지 않습니다. 브라우저로 저장한 HTML을 --from-html로 읽으세요."
+    ACTION = "/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do"
+    delay = (4.0, 7.0)
 
     def fetch_list(self, keyword: str, page: int) -> str:
-        raise RuntimeError(self.OFFLINE)
+        from urllib.parse import urlencode
+        params = [
+            ("pageIndex", str(page)),
+            ("jndinm", "OfrNotAncmtEJB"),
+            ("context", "NTIS"),
+            ("method", "selectListOfrNotAncmt"),
+            ("methodnm", "selectListOfrNotAncmtHomepage"),
+            ("not_ancmt_mgt_no", ""),
+            ("homepage_pbs_yn", "Y"),
+            ("subCheck", "Y"),
+            ("ofr_pageSize", "10"),
+            ("not_ancmt_se_code", "01,04"),
+            ("cha_dep_code_nm", ""),
+            ("not_ancmt_sj", keyword),
+        ]
+        body = urlencode(params, encoding="euc-kr")
+        r = self.session.post(
+            self.base + self.ACTION,
+            data=body,
+            headers={"Content-Type": "application/x-www-form-urlencoded; charset=euc-kr"},
+            timeout=30,
+        )
+        r.raise_for_status()
+        r.encoding = r.apparent_encoding or "euc-kr"
+        return r.text
 
     def fetch_detail(self, notice: Notice) -> str:
-        raise RuntimeError(self.OFFLINE)
+        if not notice.detail_id:
+            return ""
+        data = {
+            "jndinm": "OfrNotAncmtEJB",
+            "context": "NTIS",
+            "method": "selectOfrNotAncmt",
+            "methodnm": "selectOfrNotAncmtRegst",
+            "homepage_pbs_yn": "Y",
+            "subCheck": "Y",
+            "not_ancmt_mgt_no": notice.detail_id,
+        }
+        r = self.session.post(self.base + self.ACTION, data=data, timeout=30)
+        r.raise_for_status()
+        r.encoding = r.apparent_encoding or "euc-kr"
+        detail_html = r.text
 
+        if notice.extra.get("제목잘림"):
+            parts = self._detail_parts(detail_html)
+            if parts.get("제목"):
+                notice.title = parts["제목"]
+        return detail_html
+    
     @staticmethod
     def page_kind(page_html: str) -> str:
         """'list'(고시공고 표), 'detail'(div.view 본문), 'shell'(iframe만 있는 껍데기 화면), 모르면 ''."""
@@ -453,8 +489,10 @@ class DongjakAdapter(Adapter):
                 continue
             m = re.search(r"searchDetail\('(\d+)'\)", " ".join(tr.xpath(".//@onclick")))
             nid = m.group(1) if m else ""
+            # 상세 URL도 고유번호 기준으로 기록해 CSV 비고란에 남김
+            detail_url = f"{self.base}{self.ACTION}?method=selectOfrNotAncmt&methodnm=selectOfrNotAncmtHomepage&not_ancmt_mgt_no={nid}" if nid else ""
             # 열: 번호, 고시공고번호, 제목, 담당부서, 등록일. 긴 제목은 '...'로 잘려 있다
-            out.append(Notice(gu=self.gu, number=c[1], title=c[2], date=_date(c[4]), url="", detail_id=nid,
+            out.append(Notice(gu=self.gu, number=c[1], title=c[2], date=_date(c[4]), url=detail_url, detail_id=nid,
                               extra={"부서": c[3], "제목잘림": c[2].endswith("...")}))
         return out
 
@@ -489,8 +527,9 @@ class DongjakAdapter(Adapter):
                       extra={"부서": p["필드"].get("담당부서", "")})
 
 
-ADAPTERS = {a.gu: a for a in (GwanakAdapter, GwangjinAdapter, GuroAdapter, YdpAdapter)}
-OFFLINE_ADAPTERS = {YdpAdapter.gu: YdpAdapter, DongjakAdapter.gu: DongjakAdapter}  # 저장된 HTML만 읽는 구
+ADAPTERS = {a.gu: a for a in (GwanakAdapter, GwangjinAdapter, GuroAdapter, YdpAdapter, DongjakAdapter)}
+OFFLINE_ADAPTERS = {YdpAdapter.gu: YdpAdapter, DongjakAdapter.gu: DongjakAdapter} # 저장된 HTML만 읽는 구
+
 
 # ---------------------------------------------------------------- 공통 해석
 def clean_title(title: str) -> str:

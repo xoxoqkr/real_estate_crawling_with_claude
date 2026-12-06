@@ -61,6 +61,15 @@ class LocalStore:
     def load_auctions(self) -> pd.DataFrame:
         return pd.DataFrame(list(self._read()["auctions"].values()))
 
+    def replace_zones(self, zones: list, batch: str) -> int:
+        d = self._read()
+        d["zones"] = zones
+        self._write(d)
+        return len(zones)
+
+    def load_zones(self) -> list:
+        return self._read().get("zones", [])
+
     def load_reviews(self) -> dict:
         return self._read()["reviews"]
 
@@ -91,16 +100,28 @@ class SupabaseStore:
                 return rows
             start += PAGE
 
-    def replace_auctions(self, df: pd.DataFrame, batch: str) -> int:
-        recs = [{"key": r["key"], "batch": batch, "data": r} for r in to_records(df)]
-        for i in range(0, len(recs), 200):
-            r = self.s.post(f"{self.base}/auctions", params={"on_conflict": "key"}, json=recs[i:i + 200], timeout=120,
+    def _replace(self, table: str, recs: list, batch: str) -> int:
+        rows = [{"key": r["key"], "batch": batch, "data": r} for r in recs]
+        for i in range(0, len(rows), 200):
+            r = self.s.post(f"{self.base}/{table}", params={"on_conflict": "key"}, json=rows[i:i + 200], timeout=120,
                             headers={**self.h, "Prefer": "resolution=merge-duplicates,return=minimal"})
             r.raise_for_status()
-        # 이번 회차에 없는 물건(낙찰·취하 등)은 지운다. 검토 상태(reviews)는 그대로 남는다
-        r = self.s.delete(f"{self.base}/auctions", params={"batch": f"neq.{batch}"}, headers=self.h, timeout=60)
+        # 이번 회차에 없는 행(낙찰·취하 등)은 지운다. 검토 상태(reviews)는 그대로 남는다
+        r = self.s.delete(f"{self.base}/{table}", params={"batch": f"neq.{batch}"}, headers=self.h, timeout=60)
         r.raise_for_status()
-        return len(recs)
+        return len(rows)
+
+    def replace_auctions(self, df: pd.DataFrame, batch: str) -> int:
+        return self._replace("auctions", to_records(df), batch)
+
+    def replace_zones(self, zones: list, batch: str) -> int:
+        return self._replace("zones", [{**z, "key": z["key"]} for z in zones], batch)
+
+    def load_zones(self) -> list:
+        try:
+            return [r["data"] for r in self._get_all("zones", "data")]
+        except Exception:  # noqa: BLE001  zones 표를 아직 안 만들었으면 폴리곤 없이 보여 준다
+            return []
 
     def load_auctions(self) -> pd.DataFrame:
         return pd.DataFrame([r["data"] for r in self._get_all("auctions", "data")])

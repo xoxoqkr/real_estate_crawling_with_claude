@@ -10,7 +10,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from webstore import STATUSES, make_store  # noqa: E402
-from weblogic import STAGE_COLORS, apply_filters, map_points, merge_reviews, prepare  # noqa: E402
+from weblogic import STAGE_COLORS, apply_filters, map_points, merge_reviews, prepare, zone_geojson  # noqa: E402
 
 st.set_page_config(page_title="경매 재개발 매칭", layout="wide")
 
@@ -38,6 +38,11 @@ def store():
 def load_auctions() -> pd.DataFrame:
     df = store().load_auctions()
     return prepare(df) if len(df) else df
+
+
+@st.cache_data(ttl=300)
+def load_zones() -> list:
+    return store().load_zones()
 
 
 def who() -> str:
@@ -93,19 +98,26 @@ def main():
 
     pts = map_points(view, sel["key"] if sel is not None else None)
     left, right = st.columns([3, 2])
+    show_zones = left.checkbox("정비구역 경계 표시", value=True)
     with left:
         if pts.empty:
             st.info("지도에 표시할 좌표가 없습니다.")
         else:
             import pydeck as pdk
+            layers = []
+            zones = load_zones() if show_zones else []
+            if zones:
+                layers.append(pdk.Layer("GeoJsonLayer", zone_geojson(zones), get_fill_color="[properties.color[0], properties.color[1], properties.color[2], 55]",
+                                        get_line_color="[properties.color[0], properties.color[1], properties.color[2], 200]",
+                                        get_line_width=2, line_width_min_pixels=1, stroked=True, filled=True, pickable=False))
             layer = pdk.Layer("ScatterplotLayer", pts, get_position="[경도, 위도]", get_fill_color="color", get_radius="radius",
                               radius_min_pixels=5, radius_max_pixels=22, pickable=True, stroked=True,
                               get_line_color=[255, 255, 255], line_width_min_pixels=1)
             lat = sel["위도"] if sel is not None and pd.notna(sel["위도"]) else pts["위도"].mean()
             lon = sel["경도"] if sel is not None and pd.notna(sel["경도"]) else pts["경도"].mean()
-            st.pydeck_chart(pdk.Deck(layers=[layer], initial_view_state=pdk.ViewState(latitude=lat, longitude=lon,
+            st.pydeck_chart(pdk.Deck(layers=layers + [layer], initial_view_state=pdk.ViewState(latitude=lat, longitude=lon,
                             zoom=14 if sel is not None else 11.5), tooltip={"text": "{tip}"}, map_style="light"))
-            st.caption("색: " + " ".join(f"{k}" for k in ["A", "B", "C", "단계미확인"]) + " (빨강·주황·노랑·파랑) / 회색은 제외 또는 재건축·재개발외")
+            st.caption("색: " + " ".join(f"{k}" for k in ["A", "B", "C", "단계미확인"]) + " (빨강·주황·노랑·파랑) / 회색은 제외 또는 재건축·재개발외. 면과 테두리는 정비구역(같은 색 기준)")
     with right:
         if sel is None:
             st.info("표에서 물건을 고르세요.")

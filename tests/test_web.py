@@ -104,3 +104,23 @@ def test_map_points_skip_missing_coords_and_gray_excluded():
     assert set(pts.key) == {"a|1", "c|1"}  # 좌표 없는 b는 제외
     assert pts.loc[pts.key == "a|1", "color"].iloc[0] == list(wl.GRAY)
     assert pts.loc[pts.key == "c|1", "radius"].iloc[0] > pts.loc[pts.key == "a|1", "radius"].iloc[0]
+
+
+def test_zone_geojson_colors_and_filter():
+    zs = [{"key": "z1", "name": "상도15", "tier": "A", "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}},
+          {"key": "z2", "name": "x", "tier": "재건축", "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}]
+    gj = wl.zone_geojson(zs)
+    assert gj["type"] == "FeatureCollection" and len(gj["features"]) == 2
+    assert gj["features"][0]["properties"]["color"] == list(wl.STAGE_COLORS["A"])
+    assert len(wl.zone_geojson(zs, tiers=["A"])["features"]) == 1
+
+
+def test_local_store_zones_and_missing_zones_table(tmp_path):
+    st = ws.LocalStore(tmp_path / "s.json")
+    assert st.load_zones() == []
+    assert st.replace_zones([{"key": "z1"}], "b1") == 1 and st.load_zones() == [{"key": "z1"}]
+
+    class Boom(_Sess):
+        def get(self, url, **kw):
+            raise RuntimeError("404 zones 없음")
+    assert ws.SupabaseStore("https://p.supabase.co", "K", session=Boom()).load_zones() == []  # 표가 없어도 앱은 뜬다

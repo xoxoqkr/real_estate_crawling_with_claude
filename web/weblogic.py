@@ -77,3 +77,15 @@ def map_points(df: pd.DataFrame, selected_key=None) -> pd.DataFrame:
     d["tip"] = (d["소재지"] + "\n" + d["구역명"].str.slice(0, 30) + "\n" + d["입주권단계"] + " · " + d["판정"]
                 + " · " + d["상태"])
     return d
+
+
+def zone_geojson(zones: list, tiers=None) -> dict:
+    """정비구역 목록 → GeoJSON FeatureCollection. 단계(tier)별 색을 properties.color에 넣는다. tiers로 거를 수 있다."""
+    feats = []
+    for z in zones:
+        if tiers and z.get("tier") not in tiers:
+            continue
+        feats.append({"type": "Feature", "geometry": z["geometry"],
+                      "properties": {"name": z.get("name", ""), "tier": z.get("tier", ""),
+                                     "color": list(STAGE_COLORS.get(z.get("tier"), DEFAULT_COLOR))}})
+    return {"type": "FeatureCollection", "features": feats}

@@ -34,6 +34,13 @@ def main():
     store = make_store(None, os.environ)
     n = store.replace_auctions(df, batch=path.stem)
     print(f"{path.name}: {n}건을 {type(store).__name__}에 올렸습니다.")
+    try:  # 정비구역 폴리곤은 지도 보조 자료라 실패해도 물건 업로드는 이미 끝났다
+        from web_zones import build_zone_records
+        root = Path(__file__).resolve().parent
+        zones = build_zone_records(df, root / "data" / "zones", root / "data" / "zone_stage.csv")
+        print(f"정비구역 {store.replace_zones(zones, batch=path.stem)}개를 올렸습니다.")
+    except Exception as e:  # noqa: BLE001
+        print(f"정비구역 폴리곤 업로드 실패(물건 데이터는 올라감): {type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":

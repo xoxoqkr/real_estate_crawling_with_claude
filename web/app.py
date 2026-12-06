@@ -22,6 +22,11 @@ SHOW = ["상태", "입주권단계", "판정", "신규", "구", "구역명", "�
 
 @st.cache_resource
 def store():
+    try:  # 로컬 실행 때는 .env.credential에서 Supabase 값을 읽는다 (배포 환경은 Secrets 사용)
+        from dotenv import load_dotenv
+        load_dotenv(Path(__file__).resolve().parent.parent / ".env.credential")
+    except ImportError:
+        pass
     try:
         secrets = dict(st.secrets)
     except Exception:
@@ -44,6 +49,8 @@ def who() -> str:
 
 def main():
     st.title("경매 재개발 매칭")
+    if type(store()).__name__ == "LocalStore":
+        st.warning("로컬 파일에 저장하는 중입니다. Supabase 값(SUPABASE_URL, SUPABASE_KEY)이 없어 다른 사람과 공유되지 않습니다.")
     raw = load_auctions()
     if raw.empty:
         st.info("아직 올라온 데이터가 없습니다. 주간 실행 후 web_publish.py로 올려 주세요.")

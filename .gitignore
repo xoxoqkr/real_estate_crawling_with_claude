@@ -7,3 +7,4 @@ data/state/browser_profile/
 .env.credential
 # 브라우저로 저장한 구청 페이지 원본(전체 페이지). 테스트용 샘플은 tests/fixtures/notice/에 있다
 /ydp_*.html
+/dongjak_*

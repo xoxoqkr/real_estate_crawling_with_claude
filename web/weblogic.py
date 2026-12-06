@@ -121,3 +121,26 @@ def zone_info(props: dict) -> str:
     kind = f" · {props['kind']}" if props.get("kind") else ""
     gu = f"{props['gu']} · " if props.get("gu") else ""
     return f"**{props.get('name', '')}**  \n{gu}입주권단계 **{props.get('tier', '')}** · 사업단계 {stage}{date}{kind}"
+
+
+COMPARE_COLS = ["상태", "사건번호", "소재지", "용도", "대지권평", "최저가", "최저가율%", "대지평당최저가(만원)", "유찰수", "매각기일"]
+
+
+def same_zone(df: pd.DataFrame, sel) -> pd.DataFrame:
+    """선택한 물건과 같은 구역(구역명이 같고 비어 있지 않음)에 있는 모든 물건. 필터와 무관하게 전체에서 찾는다.
+    판정이 해당없음인 물건은 제외하고, 대지평당최저가가 싼 순으로 정렬한다."""
+    name = str(sel["구역명"]).strip()
+    if not name:
+        return df.iloc[0:0]
+    d = df[(df["구역명"].str.strip() == name) & (df["판정"] != "해당없음")]
+    return d.sort_values("대지평당최저가(만원)", na_position="last")
+
+
+def compare_summary(group: pd.DataFrame, key) -> dict:
+    """같은 구역 안에서 이 물건의 위치. rank는 대지평당최저가가 싼 순(1이 가장 쌈)."""
+    p = pd.to_numeric(group["대지평당최저가(만원)"], errors="coerce")
+    mine = p[group["key"] == key]
+    if p.dropna().empty or mine.empty or pd.isna(mine.iloc[0]):
+        return {"count": len(group), "median": None, "mine": None, "rank": None}
+    return {"count": len(group), "median": float(p.median()), "mine": float(mine.iloc[0]),
+            "rank": int((p.dropna() < mine.iloc[0]).sum()) + 1}

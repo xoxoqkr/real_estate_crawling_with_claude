@@ -11,7 +11,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from webstore import STATUSES, make_store  # noqa: E402
-from weblogic import MOBILE_COLS, batch_time, apply_filters, is_mobile, map_points, merge_reviews, prepare, zone_geojson, zone_info  # noqa: E402
+from weblogic import MOBILE_COLS, batch_time, apply_filters, is_mobile, map_points, merge_reviews, prepare, zone_geojson, zone_info, same_zone, compare_summary, COMPARE_COLS  # noqa: E402
 
 st.set_page_config(page_title="경매 재개발 매칭", layout="wide")
 
@@ -183,6 +183,17 @@ def main():
         if sel["특수조건"]:
             st.warning(sel["특수조건"])
         st.caption(CHECKLIST)
+        group = same_zone(df, sel)
+        if len(group) > 1:
+            sm = compare_summary(group, sel["key"])
+            with st.expander(f"같은 구역 물건 비교 ({sm['count']}건)", expanded=not mobile):
+                if sm["rank"]:
+                    st.write(f"대지 평당 최저가 **{sm['mine']:,.0f}만원** · 구역 중앙값 {sm['median']:,.0f}만원 · "
+                             f"{sm['count']}건 중 싼 순 **{sm['rank']}위**")
+                st.dataframe(group[[c for c in COMPARE_COLS if c in group.columns]], hide_index=True, width="stretch",
+                             height=min(300, 40 + 35 * len(group)),
+                             column_config={"최저가": st.column_config.NumberColumn(format="%d"),
+                                            "매각기일": st.column_config.DateColumn("매각", format="MM-DD")})
         idx = STATUSES.index(sel["상태"]) if sel["상태"] in STATUSES else 0
         with st.form(f"review-{sel['key']}"):
             status = st.radio("검토 상태", STATUSES, index=idx, horizontal=not mobile)

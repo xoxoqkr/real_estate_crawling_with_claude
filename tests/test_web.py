@@ -152,3 +152,20 @@ def test_zone_info_text_and_properties_in_geojson():
     text = wl.zone_info(props)
     assert "상도15구역" in text and "2026-11-26" in text and "주택정비형 재개발" in text and "동작구" in text
     assert "단계 정보 없음" in wl.zone_info({"name": "x", "tier": "단계미확인"})
+
+
+def test_same_zone_and_compare_summary():
+    base = {"판정": "구역안", "구역명": "봉천4", "최저가": 1}
+    rows = [dict(base, key="k1", **{"대지평당최저가(만원)": 300.0}), dict(base, key="k2", **{"대지평당최저가(만원)": 100.0}),
+            dict(base, key="k3", **{"대지평당최저가(만원)": 200.0}), dict(base, key="k4", **{"대지평당최저가(만원)": None}),
+            dict(base, key="x1", **{"대지평당최저가(만원)": 5.0}, 판정="해당없음"),
+            dict(base, key="y1", **{"대지평당최저가(만원)": 5.0}, 구역명="신림7"),
+            dict(base, key="z1", **{"대지평당최저가(만원)": 5.0}, 구역명="")]
+    df = wl.prepare(pd.DataFrame(rows))
+    sel = df[df.key == "k1"].iloc[0]
+    g = wl.same_zone(df, sel)
+    assert list(g.key) == ["k2", "k3", "k1", "k4"]  # 같은 구역만, 싼 순, 값 없는 건 맨 뒤
+    sm = wl.compare_summary(g, "k1")
+    assert sm["count"] == 4 and sm["rank"] == 3 and sm["median"] == 200.0 and sm["mine"] == 300.0
+    assert wl.compare_summary(g, "k4")["rank"] is None
+    assert wl.same_zone(df, df[df.key == "z1"].iloc[0]).empty  # 구역명이 없으면 비교하지 않음

@@ -10,7 +10,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from webstore import STATUSES, make_store  # noqa: E402
-from weblogic import STAGE_COLORS, apply_filters, map_points, merge_reviews, prepare, zone_geojson  # noqa: E402
+from weblogic import MOBILE_COLS, apply_filters, is_mobile, map_points, merge_reviews, prepare, zone_geojson  # noqa: E402
 
 st.set_page_config(page_title="경매 재개발 매칭", layout="wide")
 
@@ -52,14 +52,34 @@ def load_zones() -> list:
     return store().load_zones()
 
 
-def who() -> str:
+def who(box) -> str:
     email = getattr(getattr(st, "user", None), "email", None)
     if email:
         return email
-    return st.sidebar.text_input("이름 (상태를 바꾼 사람으로 기록)", key="who").strip()
+    return box.text_input("이름 (상태를 바꾼 사람으로 기록)", key="who").strip()
+
+
+def user_agent() -> str:
+    try:
+        return st.context.headers.get("User-Agent", "")
+    except Exception:  # noqa: BLE001  오래된 Streamlit
+        return ""
+
+
+MOBILE_CSS = """
+<style>
+@media (max-width: 640px) {
+  .block-container { padding: 3.2rem 0.7rem 2rem 0.7rem !important; }
+  h1 { font-size: 1.5rem !important; }
+  [data-testid="stMetricValue"] { font-size: 1.4rem !important; }
+  [data-testid="stMetricLabel"] { font-size: 0.8rem !important; }
+}
+</style>
+"""
 
 
 def main():
+    st.markdown(MOBILE_CSS, unsafe_allow_html=True)
     st.title("경매 재개발 매칭")
     if type(store()).__name__ == "LocalStore":
         st.warning("로컬 파일에 저장하는 중입니다. Supabase 값(SUPABASE_URL, SUPABASE_KEY)이 없어 다른 사람과 공유되지 않습니다.")
@@ -69,87 +89,114 @@ def main():
         return
     reviews = store().load_reviews()  # 상태는 캐시하지 않고 항상 최신으로
     df = merge_reviews(raw, reviews)
-    me = who()
 
-    sb = st.sidebar
-    sb.header("필터")
-    gus = sb.multiselect("구", sorted(df["구"].unique()), default=sorted(df["구"].unique()))
-    verdicts = sb.multiselect("판정", ["구역안", "구역걸침", "경계근접*", "해당없음", "좌표실패"], default=["구역안", "구역걸침"])
-    stages = sb.multiselect("입주권단계", sorted(df["입주권단계"].unique()),
-                            default=[s for s in ["A", "B", "C", "단계미확인"] if s in set(df["입주권단계"])])
-    statuses = sb.multiselect("검토 상태", STATUSES, default=["미확인", "확인 완료"])
-    only_new = sb.checkbox("이번에 새로 들어온 물건만")
+    # 화면 종류: 휴대폰이면 필터를 맨 위 접이식 칸으로, 목록·상세를 세로로 쌓는다. 설정에서 바꿀 수 있다
+    auto_mobile = is_mobile(user_agent())
+    mode = st.session_state.get("mode", "자동")
+    mobile = auto_mobile if mode == "자동" else mode == "모바일"
+    box = st.expander("필터·설정", expanded=False) if mobile else st.sidebar
+    box.radio("화면", ["자동", "PC", "모바일"], key="mode", horizontal=True,
+              help="자동은 기기를 보고 고릅니다. 아이패드는 PC 화면이 기본입니다.")
+    me = who(box)
+
+    box.header("필터") if not mobile else box.subheader("필터")
+    gus = box.multiselect("구", sorted(df["구"].unique()), default=sorted(df["구"].unique()))
+    verdicts = box.multiselect("판정", ["구역안", "구역걸침", "경계근접*", "해당없음", "좌표실패"], default=["구역안", "구역걸침"])
+    stages = box.multiselect("입주권단계", sorted(df["입주권단계"].unique()),
+                             default=[s for s in ["A", "B", "C", "단계미확인"] if s in set(df["입주권단계"])])
+    statuses = box.multiselect("검토 상태", STATUSES, default=["미확인", "확인 완료"])
+    only_new = box.checkbox("이번에 새로 들어온 물건만")
     dmin, dmax = df["매각기일"].min(), df["매각기일"].max()
-    dr = sb.date_input("매각기일", value=(dmin.date(), dmax.date()), min_value=dmin.date(), max_value=dmax.date()) if pd.notna(dmin) else None
-    text = sb.text_input("검색 (주소·구역명·사건번호·특수조건·메모)")
+    dr = box.date_input("매각기일", value=(dmin.date(), dmax.date()), min_value=dmin.date(), max_value=dmax.date()) if pd.notna(dmin) else None
+    text = box.text_input("검색 (주소·구역명·사건번호·특수조건·메모)")
 
     view = apply_filters(df, gus, verdicts, stages, statuses, only_new, dr, None, text).sort_values(
         ["입주권단계", "매각기일"]).reset_index(drop=True)
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("조건에 맞는 물건", len(view))
-    c2.metric("미확인", int((view["상태"] == "미확인").sum()))
-    c3.metric("확인 완료", int((view["상태"] == "확인 완료").sum()))
-    c4.metric("새 물건", int((view["신규"] == "신규").sum()))
+    metrics = [("조건에 맞는 물건", len(view)), ("미확인", int((view["상태"] == "미확인").sum())),
+               ("확인 완료", int((view["상태"] == "확인 완료").sum())), ("새 물건", int((view["신규"] == "신규").sum()))]
+    mcols = st.columns(2) if mobile else st.columns(4)
+    for i, (label, value) in enumerate(metrics):
+        mcols[i % len(mcols)].metric(label, value)
 
-    # 표에서 고른 행 → 아래 상세와 지도의 강조
-    st.caption("표에서 행을 클릭하면 아래에서 상태를 바꿀 수 있습니다.")
-    cols = [c for c in SHOW if c in view.columns]
-    ev = st.dataframe(view[cols], hide_index=True, width="stretch", height=330, on_select="rerun",
-                      selection_mode="single-row",
-                      column_config={"감정가": st.column_config.NumberColumn(format="%d"),
-                                     "최저가": st.column_config.NumberColumn(format="%d"),
-                                     "매각기일": st.column_config.DateColumn(format="YYYY-MM-DD")})
-    rows = ev.selection.rows if ev and ev.selection else []
-    sel = view.iloc[rows[0]] if rows else None
+    # 표에서 고른 행 → 상세와 지도의 강조. 휴대폰은 열을 줄여 가로 스크롤을 없앤다
+    show_cols = MOBILE_COLS if mobile else SHOW
+    cols = [c for c in show_cols if c in view.columns]
 
-    pts = map_points(view, sel["key"] if sel is not None else None)
-    left, right = st.columns([3, 2])
-    show_zones = left.checkbox("정비구역 경계 표시", value=True)
-    with left:
+    def table():
+        st.caption("행을 누르면 상태를 바꿀 수 있습니다.")
+        ev = st.dataframe(view[cols], hide_index=True, width="stretch", height=300 if mobile else 330, on_select="rerun",
+                          selection_mode="single-row",
+                          column_config={"감정가": st.column_config.NumberColumn(format="%d"),
+                                         "최저가": st.column_config.NumberColumn("최저가", format="%d"),
+                                         "입주권단계": st.column_config.TextColumn("단계", width="small"),
+                                         "상태": st.column_config.TextColumn("상태", width="small"),
+                                         "매각기일": st.column_config.DateColumn("매각", format="MM-DD" if mobile else "YYYY-MM-DD")})
+        rows = ev.selection.rows if ev and ev.selection else []
+        return view.iloc[rows[0]] if rows else None
+
+    def map_view(sel):
+        show_zones = st.checkbox("정비구역 경계 표시", value=True)
+        pts = map_points(view, sel["key"] if sel is not None else None)
         if pts.empty:
             st.info("지도에 표시할 좌표가 없습니다.")
-        else:
-            import pydeck as pdk
-            layers = []
-            zones = load_zones() if show_zones else []
-            if zones:
-                layers.append(pdk.Layer("GeoJsonLayer", zone_geojson(zones), get_fill_color="[properties.color[0], properties.color[1], properties.color[2], 55]",
-                                        get_line_color="[properties.color[0], properties.color[1], properties.color[2], 200]",
-                                        get_line_width=2, line_width_min_pixels=1, stroked=True, filled=True, pickable=False))
-            layer = pdk.Layer("ScatterplotLayer", pts, get_position="[경도, 위도]", get_fill_color="color", get_radius="radius",
-                              radius_min_pixels=5, radius_max_pixels=22, pickable=True, stroked=True,
-                              get_line_color=[255, 255, 255], line_width_min_pixels=1)
-            lat = sel["위도"] if sel is not None and pd.notna(sel["위도"]) else pts["위도"].mean()
-            lon = sel["경도"] if sel is not None and pd.notna(sel["경도"]) else pts["경도"].mean()
-            st.pydeck_chart(pdk.Deck(layers=layers + [layer], initial_view_state=pdk.ViewState(latitude=lat, longitude=lon,
-                            zoom=14 if sel is not None else 11.5), tooltip={"text": "{tip}"}, map_style="light"))
-            st.caption("색: " + " ".join(f"{k}" for k in ["A", "B", "C", "단계미확인"]) + " (빨강·주황·노랑·파랑) / 회색은 제외 또는 재건축·재개발외. 면과 테두리는 정비구역(같은 색 기준)")
-    with right:
+            return
+        import pydeck as pdk
+        layers = []
+        zones = load_zones() if show_zones else []
+        if zones:
+            layers.append(pdk.Layer("GeoJsonLayer", zone_geojson(zones), get_fill_color="[properties.color[0], properties.color[1], properties.color[2], 55]",
+                                    get_line_color="[properties.color[0], properties.color[1], properties.color[2], 200]",
+                                    get_line_width=2, line_width_min_pixels=1, stroked=True, filled=True, pickable=False))
+        layer = pdk.Layer("ScatterplotLayer", pts, get_position="[경도, 위도]", get_fill_color="color", get_radius="radius",
+                          radius_min_pixels=7 if mobile else 5, radius_max_pixels=26 if mobile else 22, pickable=True, stroked=True,
+                          get_line_color=[255, 255, 255], line_width_min_pixels=1)
+        lat = sel["위도"] if sel is not None and pd.notna(sel["위도"]) else pts["위도"].mean()
+        lon = sel["경도"] if sel is not None and pd.notna(sel["경도"]) else pts["경도"].mean()
+        st.pydeck_chart(pdk.Deck(layers=layers + [layer], initial_view_state=pdk.ViewState(latitude=lat, longitude=lon,
+                        zoom=14 if sel is not None else 11.5), tooltip={"text": "{tip}"}, map_style="light"),
+                        height=340 if mobile else 500)
+        st.caption("핀 색: A 빨강 · B 주황 · C 노랑 · 단계미확인 파랑 · 회색은 제외 또는 재건축·재개발외. 면·테두리는 정비구역")
+
+    def detail(sel):
         if sel is None:
-            st.info("표에서 물건을 고르세요.")
-        else:
-            st.subheader(f"{sel['사건번호']} · {sel['구']}")
-            st.write(sel["소재지"])
-            st.write(f"**{sel['구역명']}**  ·  입주권단계 **{sel['입주권단계']}** ({sel['사업단계'] or '단계 미확인'})  ·  {sel['판정']}")
-            st.write(f"감정가 {sel['감정가']:,.0f} / 최저가 {sel['최저가']:,.0f} ({sel['최저가율%']:.0f}%) · 유찰 {sel['유찰수']:.0f}회"
-                     if pd.notna(sel["최저가"]) else "")
-            if sel["특수조건"]:
-                st.warning(sel["특수조건"])
-            st.caption(CHECKLIST)
-            idx = STATUSES.index(sel["상태"]) if sel["상태"] in STATUSES else 0
-            with st.form(f"review-{sel['key']}"):
-                status = st.radio("검토 상태", STATUSES, index=idx, horizontal=True)
-                memo = st.text_area("메모", value=sel["메모"])
-                if sel["수정자"]:
-                    st.caption(f"마지막 수정: {sel['수정자']} · {sel['수정시각']}")
-                if st.form_submit_button("저장"):
-                    if not me:
-                        st.error("왼쪽 사이드바에 이름을 입력해 주세요.")
-                    else:
-                        store().save_review(sel["key"], status, memo, me)
-                        st.success("저장했습니다.")
-                        st.rerun()
+            st.info("목록에서 물건을 고르세요.")
+            return
+        st.subheader(f"{sel['사건번호']} · {sel['구']}")
+        st.write(sel["소재지"])
+        st.write(f"**{sel['구역명']}**  ·  입주권단계 **{sel['입주권단계']}** ({sel['사업단계'] or '단계 미확인'})  ·  {sel['판정']}")
+        if pd.notna(sel["최저가"]):
+            st.write(f"감정가 {sel['감정가']:,.0f} / 최저가 {sel['최저가']:,.0f} ({sel['최저가율%']:.0f}%) · 유찰 {sel['유찰수']:.0f}회")
+        if sel["특수조건"]:
+            st.warning(sel["특수조건"])
+        st.caption(CHECKLIST)
+        idx = STATUSES.index(sel["상태"]) if sel["상태"] in STATUSES else 0
+        with st.form(f"review-{sel['key']}"):
+            status = st.radio("검토 상태", STATUSES, index=idx, horizontal=not mobile)
+            memo = st.text_area("메모", value=sel["메모"])
+            if sel["수정자"]:
+                st.caption(f"마지막 수정: {sel['수정자']} · {sel['수정시각']}")
+            if st.form_submit_button("저장"):
+                if not me:
+                    st.error("이름을 입력해 주세요. (필터·설정 또는 사이드바)")
+                else:
+                    store().save_review(sel["key"], status, memo, me)
+                    st.success("저장했습니다.")
+                    st.rerun()
+
+    if mobile:  # 지도 → 목록 → 상세 순으로 세로 배치 (선택한 물건이 지도에 반영되도록 목록을 먼저 그린다)
+        map_slot = st.container()
+        sel = table()
+        with map_slot:
+            map_view(sel)
+        detail(sel)
+    else:
+        sel = table()
+        left, right = st.columns([3, 2])
+        with left:
+            map_view(sel)
+        with right:
+            detail(sel)
 
 
 main()

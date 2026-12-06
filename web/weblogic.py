@@ -1,6 +1,8 @@
 """웹 화면의 순수 로직(필터, 상태 합치기, 색). Streamlit 없이 테스트한다."""
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 
 from webstore import STATUSES
@@ -89,3 +91,12 @@ def zone_geojson(zones: list, tiers=None) -> dict:
                       "properties": {"name": z.get("name", ""), "tier": z.get("tier", ""),
                                      "color": list(STAGE_COLORS.get(z.get("tier"), DEFAULT_COLOR))}})
     return {"type": "FeatureCollection", "features": feats}
+
+
+MOBILE_UA = re.compile(r"iPhone|iPod|Android.*Mobile|Mobile.*Safari|Windows Phone", re.I)
+MOBILE_COLS = ["상태", "입주권단계", "소재지", "최저가", "매각기일"]  # 휴대폰 화면 폭에 맞춘 열
+
+
+def is_mobile(user_agent) -> bool:
+    """User-Agent로 휴대폰 여부. 아이패드는 데스크톱처럼 보고(iPadOS는 Macintosh로 위장), 화면 설정에서 바꿀 수 있게 한다."""
+    return bool(user_agent) and bool(MOBILE_UA.search(user_agent)) and "iPad" not in user_agent

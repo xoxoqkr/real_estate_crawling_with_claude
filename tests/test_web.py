@@ -124,3 +124,12 @@ def test_local_store_zones_and_missing_zones_table(tmp_path):
         def get(self, url, **kw):
             raise RuntimeError("404 zones 없음")
     assert ws.SupabaseStore("https://p.supabase.co", "K", session=Boom()).load_zones() == []  # 표가 없어도 앱은 뜬다
+
+
+def test_is_mobile_detects_phones_not_ipad():
+    iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+    android = "Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36"
+    ipad = "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+    mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+    assert wl.is_mobile(iphone) and wl.is_mobile(android)
+    assert not wl.is_mobile(ipad) and not wl.is_mobile(mac) and not wl.is_mobile("") and not wl.is_mobile(None)

@@ -70,6 +70,9 @@ class LocalStore:
     def load_zones(self) -> list:
         return self._read().get("zones", [])
 
+    def latest_batch(self) -> str:
+        return self._read().get("batch", "")
+
     def load_reviews(self) -> dict:
         return self._read()["reviews"]
 
@@ -116,6 +119,15 @@ class SupabaseStore:
 
     def replace_zones(self, zones: list, batch: str) -> int:
         return self._replace("zones", [{**z, "key": z["key"]} for z in zones], batch)
+
+    def latest_batch(self) -> str:
+        try:
+            r = self.s.get(f"{self.base}/auctions", params={"select": "batch", "limit": 1}, headers=self.h, timeout=30)
+            r.raise_for_status()
+            rows = r.json()
+            return rows[0]["batch"] if rows else ""
+        except Exception:  # noqa: BLE001
+            return ""
 
     def load_zones(self) -> list:
         try:

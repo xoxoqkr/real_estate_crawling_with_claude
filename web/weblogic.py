@@ -100,3 +100,14 @@ MOBILE_COLS = ["상태", "입주권단계", "소재지", "최저가", "매각기
 def is_mobile(user_agent) -> bool:
     """User-Agent로 휴대폰 여부. 아이패드는 데스크톱처럼 보고(iPadOS는 Macintosh로 위장), 화면 설정에서 바꿀 수 있게 한다."""
     return bool(user_agent) and bool(MOBILE_UA.search(user_agent)) and "iPad" not in user_agent
+
+
+def batch_time(batch: str):
+    """'재개발매칭_20261205_2322' → datetime. 못 읽으면 None."""
+    m = re.search(r"(\d{8})_(\d{4})", batch or "")
+    if not m:
+        return None
+    try:
+        return pd.to_datetime(m.group(1) + m.group(2), format="%Y%m%d%H%M").to_pydatetime()
+    except ValueError:
+        return None

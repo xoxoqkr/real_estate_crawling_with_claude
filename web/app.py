@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -10,7 +11,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from webstore import STATUSES, make_store  # noqa: E402
-from weblogic import MOBILE_COLS, apply_filters, is_mobile, map_points, merge_reviews, prepare, zone_geojson  # noqa: E402
+from weblogic import MOBILE_COLS, batch_time, apply_filters, is_mobile, map_points, merge_reviews, prepare, zone_geojson  # noqa: E402
 
 st.set_page_config(page_title="경매 재개발 매칭", layout="wide")
 
@@ -20,7 +21,7 @@ SHOW = ["상태", "입주권단계", "판정", "신규", "구", "구역명", "�
         "매각기일", "사건번호", "대지권평", "메모"]
 
 
-STORE_VERSION = 3  # webstore.py의 저장소 클래스가 바뀌면 올린다 (재배포 후에도 예전 객체가 캐시에 남는 것을 막음)
+STORE_VERSION = 4  # webstore.py의 저장소 클래스가 바뀌면 올린다 (재배포 후에도 예전 객체가 캐시에 남는 것을 막음)
 
 
 @st.cache_resource
@@ -83,6 +84,13 @@ def main():
     st.title("경매 재개발 매칭")
     if type(store()).__name__ == "LocalStore":
         st.warning("로컬 파일에 저장하는 중입니다. Supabase 값(SUPABASE_URL, SUPABASE_KEY)이 없어 다른 사람과 공유되지 않습니다.")
+    st_time = batch_time(store().latest_batch())
+    if st_time:  # 주간 실행이 멈췄는지 알아챌 수 있게 데이터 기준 시각을 보인다 (주 1회 + 여유 2일)
+        age = (datetime.now() - st_time).days
+        if age > 9:
+            st.error(f"데이터가 {age}일 전({st_time:%Y-%m-%d}) 것입니다. 주간 실행이 멈췄는지 확인해 주세요.")
+        else:
+            st.caption(f"데이터 기준: {st_time:%Y-%m-%d %H:%M}")
     raw = load_auctions()
     if raw.empty:
         st.info("아직 올라온 데이터가 없습니다. 주간 실행 후 web_publish.py로 올려 주세요.")

@@ -133,3 +133,12 @@ def test_is_mobile_detects_phones_not_ipad():
     mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
     assert wl.is_mobile(iphone) and wl.is_mobile(android)
     assert not wl.is_mobile(ipad) and not wl.is_mobile(mac) and not wl.is_mobile("") and not wl.is_mobile(None)
+
+
+def test_batch_time_and_latest_batch(tmp_path):
+    assert wl.batch_time("재개발매칭_20261205_2322").strftime("%Y-%m-%d %H:%M") == "2026-12-05 23:22"
+    assert wl.batch_time("") is None and wl.batch_time("abc") is None and wl.batch_time("x_20261399_9999") is None
+    st = ws.LocalStore(tmp_path / "s.json")
+    assert st.latest_batch() == ""
+    st.replace_auctions(sample(), "재개발매칭_20261205_2322")
+    assert st.latest_batch() == "재개발매칭_20261205_2322"

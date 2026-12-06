@@ -296,9 +296,12 @@ def test_guro_titles(title, expected):
     assert sn.classify(N(title, number=num, gu="구로구"))[0] == expected
 
 
-@pytest.mark.parametrize("gu", ["영등포구", "동작구"])
-def test_blocked_districts_have_no_adapter(gu):
-    assert gu not in sn.ADAPTERS  # robots.txt가 자동 수집을 막음 (영등포구: 전체 차단, 동작구: 미등록 봇 전체 차단)
+def test_dongjak_has_no_online_adapter():
+    assert "동작구" not in sn.ADAPTERS  # robots.txt가 미등록 봇을 전체 차단 → 저장한 HTML(--from-html)만 읽음
+
+
+def test_ydp_online_adapter_registered():
+    assert sn.ADAPTERS["영등포구"] is sn.YdpAdapter  # 영등포구는 온라인 수집(주간 실행 포함)
 
 
 def test_zone_name_in_square_brackets():
@@ -352,14 +355,51 @@ def test_ydp_titles_classified():
             assert sn.classify(n)[0] in ("무관", "해석불가"), n.title
 
 
-def test_ydp_has_no_online_fetch():
-    import pytest
-    ad = YDP()
-    with pytest.raises(RuntimeError, match="자동 수집"):
-        ad.fetch_list("정비", 1)
-    with pytest.raises(RuntimeError, match="자동 수집"):
-        ad.fetch_detail(sn.Notice(gu="영등포구", number="", title="", date="", url=""))
-    assert "영등포구" not in sn.ADAPTERS  # 주간 자동 실행 대상이 아님
+class _FakeResp:
+    def __init__(self, text):
+        self.text = text
+
+    def raise_for_status(self):
+        pass
+
+
+class _FakeSession:
+    """네트워크 대신 요청 주소를 기록하고 정해진 HTML을 돌려준다."""
+
+    def __init__(self, pages):
+        self.pages, self.urls = pages, []
+
+    def get(self, url, timeout=None):
+        self.urls.append(url)
+        return _FakeResp(self.pages.pop(0) if len(self.pages) > 1 else self.pages[0])
+
+
+def test_ydp_online_fetch_list_uses_signature_and_params(monkeypatch):
+    home = '<html><body><form><input type="hidden" name="csSignature" value="SIG123"></form></body></html>'
+    sess = _FakeSession([home, "<html>LIST</html>"])
+    ad = YDP(sess)
+    monkeypatch.setattr(ad, "wait", lambda: None)
+    assert ad.fetch_list("정비", 2) == "<html>LIST</html>"
+    assert len(sess.urls) == 2  # 서명용 첫 요청 + 목록 요청
+    assert all(u.startswith("https://www.ydp.go.kr/www/selectEminwonList.do?") for u in sess.urls)
+    q = sess.urls[1]
+    assert "pageIndex=2" in q and "csSignature=SIG123" in q and "searchCnd=B_Subject" in q and "menuFlag=01" in q and "key=2851" in q
+    ad.fetch_list("정비", 3)
+    assert len(sess.urls) == 3  # 서명은 한 번만 가져온다
+
+
+def test_ydp_online_signature_from_link_fallback(monkeypatch):
+    home = '<html><body><a href="/www/selectEminwonView.do?csSignature=ABC%2Bx&amp;key=2851">x</a></body></html>'
+    ad = YDP(_FakeSession([home]))
+    monkeypatch.setattr(ad, "wait", lambda: None)
+    assert ad._signature() == "ABC%2Bx"
+
+
+def test_ydp_online_fetch_detail_gets_notice_url():
+    sess = _FakeSession(["<html>DETAIL</html>"])
+    n = sn.Notice(gu="영등포구", number="", title="", date="", url="https://www.ydp.go.kr/www/selectEminwonView.do?notAncmtMgtNo=1")
+    assert YDP(sess).fetch_detail(n) == "<html>DETAIL</html>"
+    assert sess.urls == [n.url]
 
 
 def test_ydp_collect_from_saved_links_detail_to_list(tmp_path):
@@ -394,3 +434,90 @@ def test_ydp_merge_writes_gosi_row(tmp_path):
     rows = list(csv.DictReader(open(csv_path, encoding="utf-8-sig")))
     r = next(x for x in rows if x["구역키워드"] == "신길동3922번지")
     assert (r["자치구"], r["단계"], r["확인일"], r["출처"]) == ("영등포구", "추진위원회", "2026-11-19", "영등포구 고시 제2026-193호")
+
+
+# ---------------------------------------------------------------- 동작구 (저장한 HTML만 읽음)
+DJ = sn.DongjakAdapter
+
+
+def _dj(name):
+    return (FIX / name).read_text(encoding="utf-8")
+
+
+def test_dongjak_parse_list_fixture():
+    items = DJ().parse_list(_dj("dongjak_list_sub.html"))
+    assert len(items) == 10
+    first = items[0]
+    assert first.gu == "동작구" and first.number == "서울특별시 동작구 고시 제2026-165호"
+    assert first.date == "2026-12-04" and first.detail_id == "30215" and first.url == ""
+    assert first.extra["부서"] == "부동산정보과"
+    assert [n.extra["제목잘림"] for n in items].count(True) == 1  # '...'로 잘린 제목 1건
+
+
+def test_dongjak_page_kind_and_shell():
+    ad = DJ()
+    assert ad.page_kind(_dj("dongjak_list_sub.html")) == "list"
+    assert ad.page_kind(_dj("dongjak_detail_sub.html")) == "detail"
+    assert ad.page_kind("<html><body><p>없음</p></body></html>") == ""
+    shell = '<html><body><iframe title="고시공고 목록" src="./x_files/Sub.html"></iframe></body></html>'
+    assert ad.page_kind(shell) == "shell"
+
+
+def test_dongjak_shell_target(tmp_path):
+    shell = '<html><body><iframe title="고시공고" src="./x_files/Sub.html"></iframe></body></html>'
+    assert DJ.shell_target(shell, tmp_path) is None  # 파일이 없으면 None
+    (tmp_path / "x_files").mkdir()
+    (tmp_path / "x_files" / "Sub.html").write_text("<html></html>", encoding="utf-8")
+    assert DJ.shell_target(shell, tmp_path) == (tmp_path / "x_files" / "Sub.html").resolve()
+    web = '<html><body><iframe title="고시공고" src="https://dongjak.eminwon.seoul.kr/x"></iframe></body></html>'
+    assert DJ.shell_target(web, tmp_path) is None  # 외부 주소는 따라가지 않음
+
+
+def test_dongjak_parse_detail_excludes_attachments():
+    text = DJ.parse_detail(_dj("dongjak_detail_sub.html"))
+    assert "상도15구역" in text and "정비구역 지정" in text and "도시정비과" in text
+    assert "첨부파일" not in text and ".pdf" not in text.lower() and ".hwp" not in text.lower()
+
+
+def test_dongjak_notice_from_detail():
+    n = DJ.notice_from_detail(_dj("dongjak_detail_sub.html"))
+    assert n.number == "서울특별시 동작구 고시 제2026-157호" and n.date == "2026-11-26"
+    assert n.title.startswith("상도15구역") and n.title.endswith("고시")
+    assert DJ.notice_from_detail("<html><body>x</body></html>") is None
+
+
+def test_dongjak_detail_title_classified():
+    n = DJ.notice_from_detail(_dj("dongjak_detail_sub.html"))
+    kind, info = sn.classify(n)
+    assert kind == "대상" and info["단계"] == "정비구역지정" and info["구역키워드"] == "상도15"
+
+
+def test_dongjak_has_no_online_fetch():
+    ad = DJ()
+    with pytest.raises(RuntimeError):
+        ad.fetch_list("재개발", 1)
+    with pytest.raises(RuntimeError):
+        ad.fetch_detail(N("x", gu="동작구"))
+    assert "동작구" not in sn.ADAPTERS and sn.OFFLINE_ADAPTERS["동작구"] is DJ
+
+
+def test_dongjak_collect_from_saved_direct_files(tmp_path):
+    lst, det = tmp_path / "l.html", tmp_path / "d.html"
+    lst.write_text(_dj("dongjak_list_sub.html"), encoding="utf-8")
+    det.write_text(_dj("dongjak_detail_sub.html"), encoding="utf-8")
+    out = sn.collect_from_saved("동작구", [lst, det])
+    assert len(out) == 11  # 목록 10건 + 목록에 없는 상세 1건
+    solo = next(n for n in out if n.number.endswith("제2026-157호"))
+    assert "상도15구역" in solo.title and solo.detail_text
+
+
+def test_dongjak_collect_from_saved_follows_shell(tmp_path):
+    (tmp_path / "list_files").mkdir()
+    (tmp_path / "list_files" / "OfrNotAncmtLSub.html").write_text(_dj("dongjak_list_sub.html"), encoding="utf-8")
+    shell = tmp_path / "list.html"
+    shell.write_text('<html><body><iframe title="고시공고 목록" src="./list_files/OfrNotAncmtLSub.html"></iframe></body></html>',
+                     encoding="utf-8")
+    assert len(sn.collect_from_saved("동작구", [shell])) == 10
+    lonely = tmp_path / "lonely.html"
+    lonely.write_text('<html><body><iframe title="고시공고" src="./nope/Sub.html"></iframe></body></html>', encoding="utf-8")
+    assert sn.collect_from_saved("동작구", [lonely]) == []

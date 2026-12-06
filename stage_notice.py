@@ -403,8 +403,94 @@ class YdpAdapter(Adapter):
         return " ".join(p for p in parts if p)
 
 
+class DongjakAdapter(Adapter):
+    """동작구 고시공고. **내려받기 없이 사람이 브라우저로 저장한 HTML만 해석한다.**
+
+    동작구청 robots.txt는 이름이 나열된 봇 외에 '*'를 전체 차단하므로 자동 수집하지 않는다.
+    게시판 화면(dongjak.go.kr)은 껍데기이고 실제 목록·본문은 iframe(dongjak.eminwon.seoul.kr)에서 불러온다.
+    브라우저가 iframe 내용을 '<저장한 이름>_files/OfrNotAncmtLSub.html'로 함께 저장하므로, 껍데기 HTML을 넘기면
+    그 폴더에서 목록·본문을 찾아 읽는다. (iframe 파일을 직접 넘겨도 된다.)
+    사용: python stage_notice.py --gu 동작구 --from-html dongjak_list.html dongjak_detail.html
+    첨부파일(pdf 등)은 읽지 않는다. 목록의 긴 제목은 '...'로 잘려 있어, 상세를 함께 넘기면 제목 전체를 쓴다.
+    """
+    gu = "동작구"
+    base = "https://dongjak.eminwon.seoul.kr"
+    OFFLINE = "robots.txt가 자동 수집을 막아 내려받지 않습니다. 브라우저로 저장한 HTML을 --from-html로 읽으세요."
+
+    def fetch_list(self, keyword: str, page: int) -> str:
+        raise RuntimeError(self.OFFLINE)
+
+    def fetch_detail(self, notice: Notice) -> str:
+        raise RuntimeError(self.OFFLINE)
+
+    @staticmethod
+    def page_kind(page_html: str) -> str:
+        """'list'(고시공고 표), 'detail'(div.view 본문), 'shell'(iframe만 있는 껍데기 화면), 모르면 ''."""
+        doc = lhtml.fromstring(page_html)
+        if doc.xpath("//table[.//caption[contains(., '고시공고')]]//tbody/tr"):
+            return "list"
+        if doc.xpath("//div[contains(@class, 'view')]/p[@class='subject']"):
+            return "detail"
+        if doc.xpath("//iframe[contains(@title, '고시')]/@src"):
+            return "shell"
+        return ""
+
+    @staticmethod
+    def shell_target(page_html: str, folder: Path) -> Path | None:
+        """껍데기 화면의 iframe(제목에 '고시')이 가리키는, 같이 저장된 파일 경로. 없으면 None."""
+        src = (lhtml.fromstring(page_html).xpath("//iframe[contains(@title, '고시')]/@src") or [""])[0]
+        if not src or src.startswith(("http:", "https:")):
+            return None
+        p = (Path(folder) / src).resolve()
+        return p if p.is_file() else None
+
+    def parse_list(self, page_html: str) -> list[Notice]:
+        out = []
+        doc = lhtml.fromstring(page_html)
+        for tr in doc.xpath("//table[.//caption[contains(., '고시공고')]]//tbody/tr"):
+            c = [_text(td) for td in tr.xpath("./td")]
+            if len(c) < 5:
+                continue
+            m = re.search(r"searchDetail\('(\d+)'\)", " ".join(tr.xpath(".//@onclick")))
+            nid = m.group(1) if m else ""
+            # 열: 번호, 고시공고번호, 제목, 담당부서, 등록일. 긴 제목은 '...'로 잘려 있다
+            out.append(Notice(gu=self.gu, number=c[1], title=c[2], date=_date(c[4]), url="", detail_id=nid,
+                              extra={"부서": c[3], "제목잘림": c[2].endswith("...")}))
+        return out
+
+    @staticmethod
+    def _detail_parts(page_html: str) -> dict:
+        doc = lhtml.fromstring(page_html)
+        view = (doc.xpath("//div[contains(@class, 'view')]") or [doc])[0]
+        fields = {}
+        for dt in view.xpath(".//dl/dt"):
+            dd = dt.getnext()
+            if dd is not None and dd.tag == "dd":
+                fields[_text(dt)] = _text(dd)
+        body = " ".join(_text(b) for b in view.xpath(".//div[contains(@class, 'dbData')]"))
+        return {"제목": _text((view.xpath(".//p[@class='subject']") or [None])[0]), "필드": fields, "본문": body}
+
+    @staticmethod
+    def parse_detail(page_html: str) -> str:
+        """제목, 구분·번호·등록일·담당부서, 본문(div.dbData). '첨부파일' 칸은 뺀다."""
+        p = DongjakAdapter._detail_parts(page_html)
+        meta = " ".join(f"{k} {v}" for k, v in p["필드"].items() if k != "첨부파일" and v)
+        return " ".join(x for x in (p["제목"], meta, p["본문"]) if x)
+
+    @staticmethod
+    def notice_from_detail(page_html: str) -> "Notice | None":
+        """목록 없이 상세 페이지만 있을 때 고시 한 건을 만든다 (제목 전체, 번호, 등록일이 상세에 있다)."""
+        p = DongjakAdapter._detail_parts(page_html)
+        number, title = p["필드"].get("고시공고번호", ""), p["제목"]
+        if not (number and title):
+            return None
+        return Notice(gu=DongjakAdapter.gu, number=number, title=title, date=_date(p["필드"].get("등록일", "")),
+                      url="", detail_id="", detail_text=DongjakAdapter.parse_detail(page_html),
+                      extra={"부서": p["필드"].get("담당부서", "")})
+
+
 ADAPTERS = {a.gu: a for a in (GwanakAdapter, GwangjinAdapter, GuroAdapter, YdpAdapter)}
-OFFLINE_ADAPTERS = {YdpAdapter.gu: YdpAdapter}
+OFFLINE_ADAPTERS = {YdpAdapter.gu: YdpAdapter, DongjakAdapter.gu: DongjakAdapter}  # 저장된 HTML만 읽는 구
 
 # ---------------------------------------------------------------- 공통 해석
 def clean_title(title: str) -> str:
@@ -634,28 +720,47 @@ def collect_from_json(path: Path) -> list[Notice]:
 
 
 def collect_from_saved(gu: str, files: list[Path]) -> list[Notice]:
-    """브라우저로 저장한 목록·상세 HTML에서 읽는다 (네트워크 안 씀). 상세는 notAncmtMgtNo나 공고번호로 목록과 잇는다."""
+    """브라우저로 저장한 목록·상세 HTML에서 읽는다 (네트워크 안 씀). 상세는 notAncmtMgtNo나 공고번호로 목록과 잇는다.
+
+    동작구처럼 화면이 iframe 껍데기인 경우(page_kind == 'shell')에는 같이 저장된 iframe 파일을 따라가 읽는다.
+    목록에 없는 상세는 notice_from_detail이 있으면 단독 고시로 만든다. 목록의 잘린 제목은 상세의 전체 제목으로 바꾼다.
+    """
     ad = OFFLINE_ADAPTERS[gu]()
     items: list[Notice] = []
-    details: list[tuple[str, str]] = []  # (id, 본문)
+    details: list[tuple[str, str, str]] = []  # (id, 본문, 원본 HTML)
     for f in files:
-        page = Path(f).read_text(encoding="utf-8", errors="replace")
+        f = Path(f)
+        page = f.read_text(encoding="utf-8", errors="replace")
         kind = ad.page_kind(page)
+        if kind == "shell" and hasattr(ad, "shell_target"):
+            target = ad.shell_target(page, f.parent)
+            if target is None:
+                print(f"  {f.name}: 껍데기 화면인데 같이 저장된 iframe 파일이 없어 건너뜀")
+                continue
+            f, page = target, target.read_text(encoding="utf-8", errors="replace")
+            kind = ad.page_kind(page)
         if kind == "list":
             items += ad.parse_list(page)
         elif kind == "detail":
-            details.append((ad.detail_id(page), ad.parse_detail(page)))
+            did = ad.detail_id(page) if hasattr(ad, "detail_id") else ""
+            details.append((did, ad.parse_detail(page), page))
         else:
-            print(f"  {Path(f).name}: 목록도 상세도 아닌 파일이라 건너뜀")
+            print(f"  {f.name}: 목록도 상세도 아닌 파일이라 건너뜀")
     seen, out = set(), []
     for n in items:
         if n.detail_id not in seen:
             seen.add(n.detail_id)
             out.append(n)
-    for did, text in details:
+    for did, text, page in details:
         hit = next((n for n in out if did and n.detail_id == did), None) or next((n for n in out if n.number and n.number in text), None)
         if hit:
             hit.detail_text = text
+            if hit.extra.get("제목잘림") and hasattr(ad, "notice_from_detail"):
+                full = ad.notice_from_detail(page)
+                if full:
+                    hit.title, hit.extra["제목잘림"] = full.title, False
+        elif hasattr(ad, "notice_from_detail") and (solo := ad.notice_from_detail(page)):
+            out.append(solo)
         else:
             print("  상세 페이지를 목록의 어느 항목과도 잇지 못함 (목록 페이지도 함께 넣어 주세요)")
     return out

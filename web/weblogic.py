@@ -1,0 +1,79 @@
+"""웹 화면의 순수 로직(필터, 상태 합치기, 색). Streamlit 없이 테스트한다."""
+from __future__ import annotations
+
+import pandas as pd
+
+from webstore import STATUSES
+
+STAGE_COLORS = {  # 입주권단계 → RGB
+    "A": (220, 38, 38), "B": (234, 138, 20), "C": (202, 168, 8),
+    "단계미확인": (37, 99, 235), "재건축": (120, 120, 140), "재개발외": (150, 150, 150), "제외": (170, 170, 170),
+}
+DEFAULT_COLOR = (130, 130, 130)
+GRAY = (190, 190, 190)
+NUM_COLS = ["겹침%", "경계거리m", "대지권㎡", "대지권평", "전용㎡", "감정가", "최저가", "최저가율%", "대지평당최저가(만원)", "유찰수",
+            "경도", "위도", "최근고시연도"]
+
+
+def prepare(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    for c in NUM_COLS:
+        if c in df.columns:
+            df[c] = pd.to_numeric(df[c], errors="coerce")
+    for c in ("판정", "입주권단계", "구", "신규", "사업단계", "구역명", "소재지", "사건번호", "특수조건"):
+        if c not in df.columns:
+            df[c] = ""
+        df[c] = df[c].fillna("").astype(str)
+    if "매각기일" in df.columns:
+        df["매각기일"] = pd.to_datetime(df["매각기일"], errors="coerce")
+    return df
+
+
+def merge_reviews(df: pd.DataFrame, reviews: dict) -> pd.DataFrame:
+    df = df.copy()
+    get = lambda k, f, d="": (reviews.get(k) or {}).get(f) or d
+    df["상태"] = [get(k, "status", "미확인") for k in df["key"]]
+    df["메모"] = [get(k, "memo") for k in df["key"]]
+    df["수정자"] = [get(k, "updated_by") for k in df["key"]]
+    df["수정시각"] = [get(k, "updated_at") for k in df["key"]]
+    return df
+
+
+def apply_filters(df, gus=None, verdicts=None, stages=None, statuses=None, only_new=False,
+                  date_range=None, max_price=None, text="") -> pd.DataFrame:
+    m = pd.Series(True, index=df.index)
+    if gus:
+        m &= df["구"].isin(gus)
+    if verdicts:
+        m &= df["판정"].apply(lambda v: any(v == x or (x.endswith("*") and v.startswith(x[:-1])) for x in verdicts))
+    if stages:
+        m &= df["입주권단계"].isin(stages)
+    if statuses:
+        m &= df["상태"].isin(statuses)
+    if only_new:
+        m &= df["신규"] == "신규"
+    if date_range and len(date_range) == 2 and "매각기일" in df.columns:
+        lo, hi = pd.Timestamp(date_range[0]), pd.Timestamp(date_range[1])
+        m &= df["매각기일"].between(lo, hi) | df["매각기일"].isna()
+    if max_price is not None and "최저가" in df.columns:
+        m &= df["최저가"].isna() | (df["최저가"] <= max_price)
+    if text:
+        blob = (df["소재지"] + " " + df["구역명"] + " " + df["사건번호"] + " " + df["특수조건"] + " " + df["메모"]).str.lower()
+        m &= blob.str.contains(text.strip().lower(), regex=False)
+    return df[m]
+
+
+def map_points(df: pd.DataFrame, selected_key=None) -> pd.DataFrame:
+    """지도에 찍을 점. 제외 상태는 회색, 선택한 물건은 크게."""
+    d = df.dropna(subset=["경도", "위도"]).copy()
+
+    def color(r):
+        if r["상태"] == "제외":
+            return list(GRAY)
+        return list(STAGE_COLORS.get(r["입주권단계"], DEFAULT_COLOR))
+
+    d["color"] = d.apply(color, axis=1) if len(d) else []
+    d["radius"] = [40 if k == selected_key else 18 for k in d["key"]]
+    d["tip"] = (d["소재지"] + "\n" + d["구역명"].str.slice(0, 30) + "\n" + d["입주권단계"] + " · " + d["판정"]
+                + " · " + d["상태"])
+    return d

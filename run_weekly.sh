@@ -8,5 +8,6 @@ export PYTHONIOENCODING=utf-8
   echo "=== $(date '+%Y-%m-%d %H:%M:%S') 주간 실행 시작"
   $PY stage_notice.py;  echo "--- stage_notice 종료코드 $?"
   $PY sa_collect.py;    echo "--- sa_collect 종료코드 $?"
+  $PY web_publish.py;   echo "--- web_publish 종료코드 $?"
   echo "=== $(date '+%Y-%m-%d %H:%M:%S') 주간 실행 끝"
 } >> collect.log 2>&1

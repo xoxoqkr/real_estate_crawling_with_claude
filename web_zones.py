@@ -44,6 +44,8 @@ def build_zone_records(df: pd.DataFrame, zone_dir: Path, stage_file: Path, zone_
             tier = st.OTHER
         elif stage:
             tier = st.tier_of(stage)
+        elif st.is_district_face_only(r["구역명"]):
+            tier = st.DISTRICT_FACE
         else:
             tier = st.OTHER if st.OTHER_PATTERN.search(str(r["구역명"])) else st.UNKNOWN
         geom = gpd.GeoSeries([r.geometry], crs=METRIC_CRS).simplify(SIMPLIFY_M).to_crs(4326).iloc[0]

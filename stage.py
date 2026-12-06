@@ -6,6 +6,7 @@
   C  관리처분인가                  : 일반 매매는 불가. 금융기관·국가 채권자 경매만 승계 가능
   제외  후보지, 이주 이후          : 구역 미지정 또는 매수 실익 낮음
   단계미확인                       : 단계 자료가 없음
+  지구면                           : 재정비촉진지구 전체 면에만 걸림(개별 촉진구역 밖). 관심물건 저장 대상 아님
 공통 조건: 권리산정기준일 이전 건물인지, 1인 1분양 원칙에 걸리지 않는지 (결과 엑셀 '확인할것' 열)
 
 단계 자료는 zone_stage.csv (WORK_DIR 아래)에 둔다. 열: 구역키워드, 단계, 확인일, 출처, 비고
@@ -49,6 +50,8 @@ OTHER = "재개발외"  # 소규모주택정비·가로주택·주거환경개�
 OTHER_PATTERN = re.compile(r"소규모주택정비|가로주택|자율주택|주거환경|관리지역|모아")
 # 고시·서울시 자료의 사업유형으로 본 재개발외. 소규모재건축은 재건축으로 먼저 걸러지므로 여기 없다
 OTHER_KIND = re.compile(r"가로주택|자율주택|소규모재개발|소규모주택|시장정비|주거환경|모아")
+DISTRICT_FACE = "지구면"  # 재정비촉진지구 전체 면에만 걸린 물건. 입주권은 지구 안의 개별 촉진구역에서 생기므로 구역 밖이다
+DISTRICT_PATTERN = re.compile(r"재정비\s*촉진\s*지구")
 REBUILD = "재건축"  # 재건축은 양도 제한 시점이 달라(조합설립인가 후) 재개발 기준을 쓰지 않는다
 TIER_NOTE = {
     "A": "A 정비구역지정~사업시행인가: 조합원 승계 제한 없는 구간",
@@ -70,6 +73,12 @@ def normalize_stage(text) -> str | None:
             return name
     hit = {name for name, aliases in STAGES if any(a in t for a in aliases)}
     return hit.pop() if len(hit) == 1 else None
+
+
+def is_district_face_only(zone_name) -> bool:
+    """구역명이 모두 재정비촉진지구(지구 전체 면)뿐인가. '(이름 없음)'이나 개별 구역이 하나라도 섞이면 아니다."""
+    parts = [p.strip() for p in str(zone_name or "").split(" / ") if p.strip()]
+    return bool(parts) and all(DISTRICT_PATTERN.search(p) for p in parts)
 
 
 def tier_of(stage: str | None) -> str:
@@ -152,6 +161,8 @@ def attach(df: pd.DataFrame, csv_path: Path) -> pd.DataFrame:
                     df.at[i, "입주권단계"] = OTHER
                 else:
                     df.at[i, "입주권단계"] = tier_of(stage)
+            elif is_district_face_only(df.at[i, "구역명"]):
+                df.at[i, "입주권단계"] = DISTRICT_FACE
             elif OTHER_PATTERN.search(str(df.at[i, "구역명"])):
                 df.at[i, "입주권단계"] = OTHER
             else:

@@ -107,7 +107,7 @@ def test_non_redevelopment_zones_are_separate(tmp_path):
     df = pd.DataFrame({"판정": ["구역안", "구역안", "구역안"],
                        "구역명": ["은천동 938-5번지 일대 소규모주택정비 관리지역 [가로주택정비사업]", "난곡동 주거환경관리사업",
                                 "신림재정비촉진지구"]})
-    assert stage.attach(df, tmp_path / "없음.csv")["입주권단계"].tolist() == ["재개발외", "재개발외", "단계미확인"]
+    assert stage.attach(df, tmp_path / "없음.csv")["입주권단계"].tolist() == ["재개발외", "재개발외", "지구면"]
 
 
 @pytest.mark.parametrize("kind, expected", [
@@ -158,3 +158,16 @@ def test_stage_todo_categorize_and_build():
         {"key": "d", "구": "구로구", "구역명": "y", "판정": "경계근접(<50m)", "입주권단계": "단계미확인", "사건번호": "4"}])
     out = td.build(df)
     assert len(out) == 1 and out.iloc[0]["물건수"] == 2  # 구역안·걸침의 단계미확인만, 구역별로 묶음
+
+
+def test_district_face_only_tier():
+    assert stage.is_district_face_only("노량진 재정비촉진지구 [주거지형 재정비촉진지구, 고시 2025.04.03]")
+    assert stage.is_district_face_only("구의·자양 재정비 촉진지구 [x] / 구의·자양 재정비 촉진지구 [y]")
+    assert not stage.is_district_face_only("노량진 재정비촉진지구 [x] / 노량진1구역 [y]")  # 개별 구역이 섞이면 지구 면이 아님
+    assert not stage.is_district_face_only("(이름 없음) 고시 2026-1 / 신길 재정비촉진지구 [x]")
+    assert not stage.is_district_face_only("영등포 1-11 재정비촉진구역 [고시일 None]")  # 촉진'구역'은 개별 구역
+    assert not stage.is_district_face_only("") and not stage.is_district_face_only(None)
+    df = pd.DataFrame([{"판정": "구역안", "구": "동작구", "구역명": "노량진 재정비촉진지구 [주거지형 재정비촉진지구, 고시 2025.04.03]"},
+                       {"판정": "구역안", "구": "동작구", "구역명": "알수없는구역 [x]"}])
+    assert list(stage.attach(df, Path("/nonexistent.csv"))["입주권단계"]) == ["지구면", "단계미확인"]
+    assert "지구면" not in "A,B,C,단계미확인".split(",")  # 기본 관심물건 단계에 들어 있지 않다

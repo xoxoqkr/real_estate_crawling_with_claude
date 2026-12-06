@@ -11,7 +11,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from webstore import STATUSES, make_store  # noqa: E402
-from weblogic import MOBILE_COLS, batch_time, apply_filters, is_mobile, map_points, merge_reviews, prepare, zone_geojson  # noqa: E402
+from weblogic import MOBILE_COLS, batch_time, apply_filters, is_mobile, map_points, merge_reviews, prepare, zone_geojson, zone_info  # noqa: E402
 
 st.set_page_config(page_title="경매 재개발 매칭", layout="wide")
 
@@ -153,17 +153,22 @@ def main():
         layers = []
         zones = load_zones() if show_zones else []
         if zones:
-            layers.append(pdk.Layer("GeoJsonLayer", zone_geojson(zones), get_fill_color="[properties.color[0], properties.color[1], properties.color[2], 55]",
+            layers.append(pdk.Layer("GeoJsonLayer", zone_geojson(zones), id="zones", get_fill_color="[properties.color[0], properties.color[1], properties.color[2], 55]",
                                     get_line_color="[properties.color[0], properties.color[1], properties.color[2], 200]",
-                                    get_line_width=2, line_width_min_pixels=1, stroked=True, filled=True, pickable=False))
-        layer = pdk.Layer("ScatterplotLayer", pts, get_position="[경도, 위도]", get_fill_color="color", get_radius="radius",
+                                    get_line_width=2, line_width_min_pixels=1, stroked=True, filled=True, pickable=True, auto_highlight=True))
+        layer = pdk.Layer("ScatterplotLayer", pts, id="points", get_position="[경도, 위도]", get_fill_color="color", get_radius="radius",
                           radius_min_pixels=7 if mobile else 5, radius_max_pixels=26 if mobile else 22, pickable=True, stroked=True,
                           get_line_color=[255, 255, 255], line_width_min_pixels=1)
         lat = sel["위도"] if sel is not None and pd.notna(sel["위도"]) else pts["위도"].mean()
         lon = sel["경도"] if sel is not None and pd.notna(sel["경도"]) else pts["경도"].mean()
-        st.pydeck_chart(pdk.Deck(layers=layers + [layer], initial_view_state=pdk.ViewState(latitude=lat, longitude=lon,
-                        zoom=14 if sel is not None else 11.5), tooltip={"text": "{tip}"}, map_style="light"),
-                        height=340 if mobile else 500)
+        ev = st.pydeck_chart(pdk.Deck(layers=layers + [layer], initial_view_state=pdk.ViewState(latitude=lat, longitude=lon,
+                             zoom=14 if sel is not None else 11.5), tooltip={"text": "{tip}"}, map_style="light"),
+                             height=340 if mobile else 500, on_select="rerun", selection_mode="single-object",
+                             key=f"map-{'m' if mobile else 'pc'}")
+        objs = (ev.selection.objects if ev and ev.selection else {}) or {}
+        zhit = (objs.get("zones") or [None])[0]
+        if zhit:  # 구역을 누르면 설명을 보인다 (GeoJSON 속성은 properties 아래 또는 바로 아래에 온다)
+            st.info(zone_info(zhit.get("properties", zhit)))
         st.caption("핀 색: A 빨강 · B 주황 · C 노랑 · 단계미확인 파랑 · 회색은 제외 또는 재건축·재개발외. 면·테두리는 정비구역")
 
     def detail(sel):

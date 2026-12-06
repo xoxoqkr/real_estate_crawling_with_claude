@@ -88,7 +88,8 @@ def zone_geojson(zones: list, tiers=None) -> dict:
         if tiers and z.get("tier") not in tiers:
             continue
         feats.append({"type": "Feature", "geometry": z["geometry"],
-                      "properties": {"name": z.get("name", ""), "tier": z.get("tier", ""),
+                      "properties": {"name": z.get("name", ""), "tier": z.get("tier", ""), "stage": z.get("stage", ""),
+                                     "stage_date": z.get("stage_date", ""), "kind": z.get("kind", ""), "gu": z.get("gu", ""),
                                      "color": list(STAGE_COLORS.get(z.get("tier"), DEFAULT_COLOR))}})
     return {"type": "FeatureCollection", "features": feats}
 
@@ -111,3 +112,12 @@ def batch_time(batch: str):
         return pd.to_datetime(m.group(1) + m.group(2), format="%Y%m%d%H%M").to_pydatetime()
     except ValueError:
         return None
+
+
+def zone_info(props: dict) -> str:
+    """지도에서 누른 정비구역 한 곳의 설명(마크다운)."""
+    stage = props.get("stage") or "단계 정보 없음"
+    date = f" (확인 {props['stage_date']})" if props.get("stage_date") else ""
+    kind = f" · {props['kind']}" if props.get("kind") else ""
+    gu = f"{props['gu']} · " if props.get("gu") else ""
+    return f"**{props.get('name', '')}**  \n{gu}입주권단계 **{props.get('tier', '')}** · 사업단계 {stage}{date}{kind}"

@@ -142,3 +142,13 @@ def test_batch_time_and_latest_batch(tmp_path):
     assert st.latest_batch() == ""
     st.replace_auctions(sample(), "재개발매칭_20261205_2322")
     assert st.latest_batch() == "재개발매칭_20261205_2322"
+
+
+def test_zone_info_text_and_properties_in_geojson():
+    z = {"key": "z", "name": "상도15구역", "tier": "정비구역지정", "stage": "정비구역지정", "stage_date": "2026-11-26",
+         "kind": "주택정비형 재개발", "gu": "동작구", "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}}
+    props = wl.zone_geojson([z])["features"][0]["properties"]
+    assert props["stage_date"] == "2026-11-26" and props["gu"] == "동작구"
+    text = wl.zone_info(props)
+    assert "상도15구역" in text and "2026-11-26" in text and "주택정비형 재개발" in text and "동작구" in text
+    assert "단계 정보 없음" in wl.zone_info({"name": "x", "tier": "단계미확인"})

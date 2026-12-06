@@ -99,7 +99,7 @@ def main():
               help="자동은 기기를 보고 고릅니다. 아이패드는 PC 화면이 기본입니다.")
     me = who(box)
 
-    box.header("필터") if not mobile else box.subheader("필터")
+    (box.subheader if mobile else box.header)("필터")  # 식 문장은 Streamlit이 화면에 그리므로 호출로 쓴다
     gus = box.multiselect("구", sorted(df["구"].unique()), default=sorted(df["구"].unique()))
     verdicts = box.multiselect("판정", ["구역안", "구역걸침", "경계근접*", "해당없음", "좌표실패"], default=["구역안", "구역걸침"])
     stages = box.multiselect("입주권단계", sorted(df["입주권단계"].unique()),

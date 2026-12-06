@@ -78,7 +78,7 @@ def test_make_template_keeps_existing_rows(tmp_path):
     p = _csv(tmp_path, "가구역,관리처분인가,2026-10-01,수동,메모\n")
     assert stage.make_template(xlsx, p) == 1  # 나구역만 추가, 다구역은 해당없음이라 제외
     rows = stage.load_stage_table(p)
-    assert rows == [{"kw": "가구역", "stage": "관리처분인가", "date": "2026-10-01", "gu": "", "kind": "", "src": "수동"}]
+    assert rows == [{"kw": "가구역", "loc": "", "stage": "관리처분인가", "date": "2026-10-01", "gu": "", "kind": "", "src": "수동"}]
     assert "나구역" in p.read_text(encoding="utf-8-sig")
 
 
@@ -120,3 +120,41 @@ def test_business_kind_guard(tmp_path, kind, expected):
     p = _csv_gu(tmp_path, f"신림동655-78번지,관악구,조합설립인가,2026-10-01,관악구 고시,{kind},\n")
     df = pd.DataFrame({"판정": ["구역안"], "구역명": ["신림동655-78번지 일대 정비구역"], "구": ["관악구"]})
     assert stage.attach(df, p)["입주권단계"].tolist() == [expected]
+
+
+def _row(kw, stage_, gu="", loc="", date="2026-06-30", kind="주택정비형 재개발", src="서울시 정비사업 추진현황"):
+    return {"kw": kw, "loc": loc, "stage": stage_, "date": date, "gu": gu, "kind": kind, "src": src}
+
+
+def test_lookup_ignores_whitespace_in_zone_name():
+    rows = [_row("고척동253번지일대", "추진위원회", gu="구로구")]
+    assert stage.lookup("고척동 253번지 일대 주택정비형 재개발사업 [주택정비형 재개발구역, 고시 2024.08.20]", rows, "구로구")[0] == "추진위원회"
+
+
+def test_lookup_falls_back_to_location_address():
+    rows = [_row("개봉7", "정비구역지정", gu="구로구", loc="개봉동49번지")]
+    assert stage.lookup("개봉동 49번지 일대 주택정비형 재개발사업 [주택정비형 재개발구역]", rows, "구로구")[0] == "정비구역지정"
+    assert stage.lookup("개봉동 49번지 일대", rows, "관악구")[0] is None  # 다른 구는 안 맞춘다
+    assert stage.lookup("개봉동 490번지 일대", rows, "구로구")[0] is None  # 번지 앞뒤 숫자 경계
+    assert stage.lookup("개봉동 49-1번지 일대", rows, "구로구")[0] is None
+
+
+def test_location_fallback_only_when_no_name_hit():
+    rows = [_row("개봉7", "정비구역지정", gu="구로구", loc="개봉동49번지"), _row("개봉동49번지일대", "추진위원회", gu="구로구")]
+    assert stage.lookup("개봉동 49번지 일대", rows, "구로구")[0] == "추진위원회"  # 이름이 맞으면 위치 대체는 쓰지 않음
+
+
+def test_stage_todo_categorize_and_build():
+    import stage_todo as td
+    assert td.categorize("노량진 재정비촉진지구 [주거지형 재정비촉진지구, 고시 2025.04.03]")[0] == "지구 전체 면"
+    assert td.categorize("(이름 없음) 고시일 None, 고시 2026-235")[0] == "이름 없음(고시번호)"
+    assert "2026-235" in td.categorize("(이름 없음) 고시일 None, 고시 2026-235")[1]
+    assert td.categorize("구로3구역주택재개발정비사업 [주택정비형 재개발구역, 고시 1985.11.27]")[0] == "오래된 구역"
+    assert td.categorize("흑석11 가로주택정비사업 [가로주택정비사업, 고시 2024.03.01]")[0] == "구역명 있음"
+    df = pd.DataFrame([
+        {"key": "a", "구": "구로구", "구역명": "구로3구역주택재개발정비사업 [주택정비형 재개발구역, 고시 1985.11.27]", "판정": "구역안", "입주권단계": "단계미확인", "사건번호": "1"},
+        {"key": "b", "구": "구로구", "구역명": "구로3구역주택재개발정비사업 [주택정비형 재개발구역, 고시 1985.11.27]", "판정": "구역걸침", "입주권단계": "단계미확인", "사건번호": "2"},
+        {"key": "c", "구": "구로구", "구역명": "x", "판정": "구역안", "입주권단계": "A", "사건번호": "3"},
+        {"key": "d", "구": "구로구", "구역명": "y", "판정": "경계근접(<50m)", "입주권단계": "단계미확인", "사건번호": "4"}])
+    out = td.build(df)
+    assert len(out) == 1 and out.iloc[0]["물건수"] == 2  # 구역안·걸침의 단계미확인만, 구역별로 묶음

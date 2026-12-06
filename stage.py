@@ -85,7 +85,9 @@ def load_stage_table(path: Path) -> list[dict]:
             kw = (r.get("구역키워드") or "").strip()
             st = normalize_stage(r.get("단계"))
             if kw and st:
-                rows.append({"kw": kw, "stage": st, "date": (r.get("확인일") or "").strip(),
+                loc = re.search(r"위치 ([^;]+)", r.get("비고") or "")
+                rows.append({"kw": kw, "loc": re.sub(r"\s+", "", loc.group(1)) if loc else "",
+                             "stage": st, "date": (r.get("확인일") or "").strip(),
                              "gu": (r.get("자치구") or "").strip(), "kind": (r.get("사업유형") or "").strip(),
                              "src": (r.get("출처") or "").strip()})
             elif kw and (r.get("단계") or "").strip():
@@ -104,12 +106,20 @@ def lookup(zone_name, rows: list[dict], gu: str | None = None) -> tuple[str | No
     """
     if not isinstance(zone_name, str) or not zone_name:
         return None, "", ""
+    name = re.sub(r"\s+", "", zone_name)  # 공백이 달라도 같은 구역으로 본다 ('고척동 253번지 일대' = '고척동253번지일대')
     hits = []
     for r in rows:
         if r.get("gu") and gu and r["gu"] != gu:
             continue
-        if re.search(r"(?<![\d-])" + re.escape(r["kw"]) + r"(?!\d|-\d)", zone_name):
+        if re.search(r"(?<![\d-])" + re.escape(r["kw"]) + r"(?!\d|-\d)", name):
             hits.append(r)
+    if not hits:  # 구역명이 번지 주소로만 적힌 경우: 서울시 자료의 '위치'(번지)와 같으면 같은 구역으로 본다
+        for r in rows:
+            loc = r.get("loc", "")
+            if not loc or not re.search(r"\d", loc) or (r.get("gu") and gu and r["gu"] != gu):
+                continue
+            if re.search(r"(?<![\d-])" + re.escape(loc) + r"(?!\d|-\d)", name):
+                hits.append(r)
     if not hits:
         return None, "", ""
     best = max(hits, key=lambda r: r["date"])

@@ -550,3 +550,9 @@ def test_dongjak_collect_from_saved_follows_shell(tmp_path):
     lonely = tmp_path / "lonely.html"
     lonely.write_text('<html><body><iframe title="고시공고" src="./nope/Sub.html"></iframe></body></html>', encoding="utf-8")
     assert sn.collect_from_saved("동작구", [lonely]) == []
+
+
+def test_date_handles_zero_day_and_bad_month():
+    assert sn._date("2019-12-00") == "2019-12-01"
+    assert sn._date("2026.11.12") == "2026-11-12" and sn._date("20261105") == "2026-11-05"
+    assert sn._date("2026-13-05") == "" and sn._date("") == ""

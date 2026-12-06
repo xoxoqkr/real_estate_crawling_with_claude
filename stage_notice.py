@@ -95,7 +95,10 @@ def _text(el) -> str:
 def _date(s: str) -> str:
     s = (s or "").strip()
     m = re.search(r"(\d{4})[.\-]?(\d{2})[.\-]?(\d{2})", s)
-    return f"{m.group(1)}-{m.group(2)}-{m.group(3)}" if m else ""
+    if not m or not 1 <= int(m.group(2)) <= 12:
+        return ""
+    day = m.group(3) if m.group(3) != "00" else "01"  # 사이트가 일자를 모르는 고시를 '2019-12-00'처럼 적기도 한다
+    return f"{m.group(1)}-{m.group(2)}-{day}"
 
 
 def _rows(doc):

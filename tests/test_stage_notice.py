@@ -296,8 +296,8 @@ def test_guro_titles(title, expected):
     assert sn.classify(N(title, number=num, gu="구로구"))[0] == expected
 
 
-def test_dongjak_has_no_online_adapter():
-    assert "동작구" not in sn.ADAPTERS  # robots.txt가 미등록 봇을 전체 차단 → 저장한 HTML(--from-html)만 읽음
+def test_dongjak_online_adapter_registered():
+    assert sn.ADAPTERS["동작구"] is sn.DongjakAdapter  # 동작구도 온라인 수집(주간 실행 포함)
 
 
 def test_ydp_online_adapter_registered():
@@ -356,6 +356,9 @@ def test_ydp_titles_classified():
 
 
 class _FakeResp:
+    apparent_encoding = "utf-8"
+    encoding = None
+
     def __init__(self, text):
         self.text = text
 
@@ -449,7 +452,8 @@ def test_dongjak_parse_list_fixture():
     assert len(items) == 10
     first = items[0]
     assert first.gu == "동작구" and first.number == "서울특별시 동작구 고시 제2026-165호"
-    assert first.date == "2026-12-04" and first.detail_id == "30215" and first.url == ""
+    assert first.date == "2026-12-04" and first.detail_id == "30215"
+    assert first.url.startswith("https://dongjak.eminwon.seoul.kr/emwp/") and first.url.endswith("not_ancmt_mgt_no=30215")
     assert first.extra["부서"] == "부동산정보과"
     assert [n.extra["제목잘림"] for n in items].count(True) == 1  # '...'로 잘린 제목 1건
 
@@ -492,13 +496,38 @@ def test_dongjak_detail_title_classified():
     assert kind == "대상" and info["단계"] == "정비구역지정" and info["구역키워드"] == "상도15"
 
 
-def test_dongjak_has_no_online_fetch():
-    ad = DJ()
-    with pytest.raises(RuntimeError):
-        ad.fetch_list("재개발", 1)
-    with pytest.raises(RuntimeError):
-        ad.fetch_detail(N("x", gu="동작구"))
-    assert "동작구" not in sn.ADAPTERS and sn.OFFLINE_ADAPTERS["동작구"] is DJ
+class _FakePost:
+    """POST 요청을 기록하고 정해진 HTML을 돌려주는 가짜 세션."""
+
+    def __init__(self, text):
+        self.text, self.calls = text, []
+
+    def post(self, url, data=None, headers=None, timeout=None):
+        self.calls.append((url, data, headers))
+        return _FakeResp(self.text)
+
+
+def test_dongjak_online_fetch_list_posts_form():
+    sess = _FakePost("<html>LIST</html>")
+    assert DJ(sess).fetch_list("정비", 2) == "<html>LIST</html>"
+    url, body, headers = sess.calls[0]
+    assert url == "https://dongjak.eminwon.seoul.kr/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do"
+    assert "pageIndex=2" in body and "method=selectListOfrNotAncmt" in body
+    assert "not_ancmt_sj=%C1%A4%BA%F1" in body  # 검색어는 euc-kr로 인코딩
+    assert "euc-kr" in headers["Content-Type"]
+
+
+def test_dongjak_online_fetch_detail_posts_id_and_restores_title():
+    sess = _FakePost(_dj("dongjak_detail_sub.html"))
+    n = sn.Notice(gu="동작구", number="서울특별시 동작구 고시 제2026-157호", title="상도15구역 ...", date="2026-11-26",
+                  url="", detail_id="30000", extra={"제목잘림": True})
+    out = DJ(sess).fetch_detail(n)
+    url, data, _ = sess.calls[0]
+    assert data["not_ancmt_mgt_no"] == "30000" and data["methodnm"] == "selectOfrNotAncmtRegst"
+    assert "상도15구역" in out and n.title.endswith("고시") and "..." not in n.title  # 잘린 제목을 상세의 전체 제목으로 교체
+    # 고유번호가 없으면 요청하지 않는다
+    sess2 = _FakePost("x")
+    assert DJ(sess2).fetch_detail(sn.Notice(gu="동작구", number="", title="", date="", url="")) == "" and not sess2.calls
 
 
 def test_dongjak_collect_from_saved_direct_files(tmp_path):

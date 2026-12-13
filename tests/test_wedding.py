@@ -1,4 +1,5 @@
 """결혼 준비 탭: 시드·진행률·예식장 비용 계산·예산 연결·저장소(SQLite/Supabase)·접근 제한과 앱 화면(저장 유지)."""
+import os
 import sys
 from pathlib import Path
 
@@ -250,10 +251,12 @@ def _run(tmp_path, monkeypatch, section="결혼 준비"):
     monkeypatch.setenv("SUPABASE_URL", "")
     monkeypatch.setenv("SUPABASE_KEY", "")
     monkeypatch.setenv("WEDDING_DB", str(tmp_path / "wedding.db"))
+    if "WEDDING_ALLOWED_EMAILS" not in os.environ:  # AppTest의 로그인 이메일은 test@example.com
+        monkeypatch.setenv("WEDDING_ALLOWED_EMAILS", "test@example.com")
     root = Path(__file__).resolve().parent.parent
     at = AppTest.from_file(str(root / "web" / "app.py"), default_timeout=90)
     at.run()
-    if section and section != "경매 재개발":
+    if section and [r for r in at.radio if r.key == "section"][0].value != section:
         _pick(at, section)
     return at
 
@@ -322,3 +325,24 @@ def test_filters_survive_switching_to_wedding_and_back(tmp_path, monkeypatch):
     assert list(back.value) == [first]  # 갔다 와도 필터가 그대로
     assert at.sidebar.text_input[-1].value == "관악"
     assert not at.warning or all("위젯" not in w.value for w in at.warning)
+
+
+def test_default_section_only_wedding_when_sure_it_is_private():
+    assert wd.default_section("", "") == "결혼 준비"  # 로그인이 없는 로컬 실행
+    assert wd.default_section("me@x.com", "me@x.com,min@x.com") == "결혼 준비"  # 허용 목록에 있는 사람
+    assert wd.default_section("coworker@x.com", "me@x.com") == "경매 재개발"  # 허용 목록에 없는 사람
+    assert wd.default_section("me@x.com", "") == "경매 재개발"  # 목록을 설정하지 않은 배포 환경: 동료에게 안 보이게
+    assert wd.default_section("ME@X.com", "me@x.com") == "결혼 준비"
+
+
+def test_first_screen_is_wedding_for_allowed_user(tmp_path, monkeypatch):
+    at = _run(tmp_path, monkeypatch, section=None)  # 허용 목록에 test@example.com이 있음
+    assert not at.exception and at.get("progress")
+    assert [r for r in at.radio if r.key == "section"][0].value == "결혼 준비"
+
+
+def test_first_screen_is_auction_when_allowed_list_not_set(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEDDING_ALLOWED_EMAILS", "")  # 배포 환경에서 허용 목록을 설정하지 않음
+    at = _run(tmp_path, monkeypatch, section=None)
+    assert not at.exception and not at.get("progress")
+    assert [r for r in at.radio if r.key == "section"][0].value == "경매 재개발"

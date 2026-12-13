@@ -253,8 +253,13 @@ HIDE_SIDEBAR_CSS = """<style>
 
 
 def section_picker() -> str:
-    """위쪽 화면 선택. st.tabs는 어느 탭이 열렸는지 알려주지 않아서(왼쪽 필터를 숨기려면 알아야 한다) 가로 선택 버튼으로 둔다."""
-    return st.radio("화면 선택", SECTIONS, key="section", horizontal=True, label_visibility="collapsed")
+    """위쪽 화면 선택. st.tabs는 어느 탭이 열렸는지 알려주지 않아서(왼쪽 필터를 숨기려면 알아야 한다) 가로 선택 버튼으로 둔다.
+    첫 화면은 결혼 준비(볼 수 있는 사람에게만, weddingdb.default_section 참고). 같은 세션에서는 마지막으로 고른 화면을 유지한다."""
+    import wedding
+    from weddingdb import default_section
+    email = getattr(getattr(st, "user", None), "email", "") or ""
+    first = default_section(email, wedding.secret("WEDDING_ALLOWED_EMAILS"))
+    return st.radio("화면 선택", SECTIONS, index=SECTIONS.index(first), key="section", horizontal=True, label_visibility="collapsed")
 
 
 if section_picker() == "결혼 준비":

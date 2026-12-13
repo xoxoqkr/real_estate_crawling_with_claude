@@ -390,3 +390,10 @@ def wedding_access(email: str, allowed_csv: str) -> str:
     if not allowed:
         return "open"
     return "allowed" if (email or "").strip().lower() in allowed else "denied"
+
+
+def default_section(email: str, allowed_csv: str) -> str:
+    """첫 화면. 결혼 준비를 볼 수 있다고 확실한 경우(허용 목록에 있는 사람, 또는 로그인 정보가 없는 로컬 실행)에만 결혼 준비,
+    그 밖에는 경매 재개발. 허용 목록을 설정하지 않은 배포 환경에서는 동료에게 결혼 준비가 첫 화면으로 뜨지 않게 한다."""
+    access = wedding_access(email, allowed_csv)
+    return "결혼 준비" if access == "allowed" or (access == "open" and not (email or "").strip()) else "경매 재개발"

@@ -1,0 +1,26 @@
+@charset "utf-8";
+.lnb,
+.footTotalSet{display: none;}
+#content{padding:0 10px;}
+#header .gnbCon{border-bottom:none;}
+
+.table-lg{width: 100%;overflow-x:auto;margin-bottom: 20px;}
+.table-lg>table{min-width: 1000px;margin-bottom: 0;}
+
+
+.relativeCts{display: none;}
+
+.gnbSide{float: left;width: 100%;text-align: center;padding: 10px 0;}
+.gnbSide .mainSearch{float: none;margin: 0 auto;position: relative;top:-20px;right: auto;width: 80%;}
+.mainBestKeyword{width:100%;right:0; text-align:center;}
+.mainBestKeyword>span{display:none}
+.mainBestKeyword>span,
+.mainBestKeyword ul,
+.mainBestKeyword li{float:none;width:auto;}
+.mainSearch input[type="text"]{width: 100%;}
+.mainSearch button.searchOk{top: 2px;color:#ee5689;}
+.mainSearch button.searchOk:before{position: absolute;left: -2px;top: 4px;content:"";display: inline-block;width: 1px;height: 25px;border-left:2px solid #8ed6f8;}
+
+.gnbSide .sideSlogan{position: absolute;right:50px;top:20px; width: 80px;}
+
+#footer fieldset{width:50%; margin-bottom: 5px;}

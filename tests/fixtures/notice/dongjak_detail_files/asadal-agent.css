@@ -1,0 +1,136 @@
+/* ASADAL 에이전트 테스트 UI 스타일 (전용 컨테이너 .asadal-agent-thread 하위에만 적용) */
+
+.asadal-agent-thread {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 8px 0;
+}
+.asadal-agent-thread:empty { display: none; }
+
+/* 말풍선 공통 */
+.asadal-msg { display: flex; }
+.asadal-msg.asadal-user { justify-content: flex-end; }
+.asadal-msg.asadal-assistant { flex-direction: column; align-items: flex-start; }
+
+.asadal-bubble {
+	max-width: 85%;
+	padding: 10px 13px;
+	border-radius: 12px;
+	font-size: 14px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+.asadal-user .asadal-bubble { background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+.asadal-assistant .asadal-bubble { background: #f1f3f5; color: #212529; border-bottom-left-radius: 4px; }
+
+.asadal-status {
+	font-size: 12px;
+	color: #868e96;
+	margin: 0 0 4px 2px;
+	min-height: 0;
+}
+.asadal-status:empty { display: none; }
+
+/* 카드 영역 */
+.asadal-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; width: 100%; }
+.asadal-cards:empty { display: none; }
+
+.asadal-card {
+	border: 1px solid #dee2e6;
+	border-radius: 10px;
+	padding: 14px;
+	background: #fff;
+	max-width: 100%;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.asadal-card.is-busy { opacity: 0.6; pointer-events: none; }
+
+.asadal-card--warning { border-color: #ffc078; background: #fff9db; }
+.asadal-card--danger  { border-color: #ff8787; background: #fff5f5; }
+.asadal-card--success { border-color: #69db7c; background: #ebfbee; }
+
+.asadal-card-eyebrow { margin: 0 0 6px; font-size: 11px; letter-spacing: 1px; color: #868e96; }
+.asadal-card-title   { margin: 0 0 6px; font-size: 15px; font-weight: 700; color: #212529; }
+.asadal-card-body    { margin: 0 0 8px; font-size: 13px; color: #495057; line-height: 1.5; }
+.asadal-card-row     { margin: 2px 0; font-size: 13px; color: #495057; }
+.asadal-card-status  { display: block; font-size: 12px; color: #868e96; min-height: 0; margin-top: 6px; }
+.asadal-card-status:empty { display: none; }
+
+.asadal-card-link {
+	display: inline-block;
+	margin: 6px 8px 0 0;
+	font-size: 13px;
+	color: #2563eb;
+	text-decoration: underline;
+}
+/* 링크 카드 svg 주소 바꾸면 수정 가능 */
+.asadal-card-link::after {
+        content: "";
+        display: inline-block;
+        width: 14px; height: 14px;
+        margin-left: 4px;
+        vertical-align: middle;
+        background: url("/ai/agent/asadal/img/ico-external.svg") no-repeat center / contain;
+}
+
+/* 버튼/컨트롤 */
+.asadal-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.asadal-control {
+	padding: 8px 14px;
+	font-size: 13px;
+	border: 1px solid #adb5bd;
+	border-radius: 8px;
+	background: #fff;
+	color: #212529;
+	cursor: pointer;
+}
+.asadal-control:hover:not(:disabled) { background: #f1f3f5; }
+.asadal-control:disabled {
+	background: #e9ecef; border-color: #ced4da; color: #868e96;
+	cursor: not-allowed;
+}
+.asadal-control--primary { background: #2563eb; border-color: #2563eb; color: #fff !important; }
+.asadal-control--primary:hover:not(:disabled) { background: #1d4ed8; }
+.asadal-control--primary:disabled {
+	background: #adb5bd; border-color: #adb5bd; color: #f8f9fa;
+}
+.asadal-control.is-selected { outline: 2px solid #2563eb; outline-offset: 1px; }
+
+/* 폼 */
+.asadal-form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.asadal-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #495057; }
+.asadal-field-input,
+.asadal-participant-select {
+	padding: 8px 10px;
+	font-size: 16px;
+	border: 1px solid #ced4da;
+	border-radius: 8px;
+	width: 100%;
+	box-sizing: border-box;
+	background: #fff;
+}
+
+/* 인원(신청인) 선택 드롭다운 에디터 */
+.asadal-participant-editor { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.asadal-participant-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.asadal-participant-row .asadal-field { flex: 1; min-width: 0; }
+.asadal-participant-note {
+	flex-basis: 100%;
+	margin: 2px 0 0;
+	font-size: 12px;
+	color: #e8590c;
+}
+.asadal-participant-remove { white-space: nowrap; }
+.asadal-participant-add { align-self: flex-start; }
+.asadal-participant-total { margin: 2px 0 0; font-size: 13px; color: #495057; }
+.asadal-participant-submit { margin-top: 4px; width: 100%; }
+
+
+
+
+
+
+.citation-trigger::before{content:'[';opacity:.7;}
+.citation-trigger::after{content:']';opacity:.7;}

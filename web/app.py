@@ -223,4 +223,9 @@ def main():
             detail(sel)
 
 
-main()
+tab_auction, tab_wedding = st.tabs(["경매 재개발", "결혼 준비"])  # 기존 화면은 첫 탭으로 그대로 둔다
+with tab_auction:
+    main()
+with tab_wedding:
+    import wedding
+    wedding.render()

@@ -1,0 +1,59 @@
+@charset "utf-8";
+/* common */
+#content h1{font-size: 20px;line-height: 22px;padding-top: 22px;}
+#content h1, .hgroup .snsPrint{margin: 0;}
+#content .hgroup .fa{font-size:15px;margin-left: 5px;}
+#header .container{display: block;}
+#header.onFixed {position: relative;}
+
+/*
+.calendarzone input[type="button"]{background: none;display: none;}
+*/
+
+/* hidden */
+
+.spot_visual.visual1,
+.spot_visual.visual2,
+.spot_visual.visual3,
+.spot_visual.visual4,
+.spot_visual.visual5,
+.spot_visual.visual{background: none;height: auto;}
+
+.gnbSide .sideSlogan,
+.spot_visual .slogan,
+.spot_visual .sloganDesc{display: none;}
+.location ol{padding-top: 5px;padding-bottom: 5px;}
+.spot_visual .slogan{margin-top: 30px;}
+.spot_visual .sloganDesc{margin-bottom: 13px; font-size: 24px;line-height: 30px;word-break: keep-all;}
+.location{position: relative;font-size: 11px;}
+.location ol li{line-height: 20px;padding:0;;}
+.location ol li:after{margin-left:5px;}
+
+
+
+.tabs ul li{width:100% !important; padding:5px 0;}
+.blt_1, #content h2{font-size: 18px;margin: 15px 0 5px;}
+
+.bdList > table > thead > tr > th, .table thead>tr>th, .table th, .bdList table .th,
+.table>thead>tr>th, .table>tbody>tr>th, .table>tfoot>tr>th, .table>thead>tr>td, .table>tbody>tr>td, .table>tfoot>tr>td{padding: 6px 2px !important;}
+#footer .fLink li,
+#footer .fLink li:last-child{width: 50%;text-align: center;margin-right: 0;}
+#footer .fLink a{line-height: 30px;}
+#footer .webMark{float: none;margin: 0;width: 100%;text-align: center;}
+#footer fieldset{width:100%; text-align:center }
+.bannerZoneSet{display: none;}
+
+
+/* table Block */
+/* .bdList tr{display: block;width: 100%;border-bottom: 1px solid #dadada; padding-top: 5px;padding-bottom: 5px;}
+.bdList tr:before, .bdList tr:after { content: "."; display: block; height: 0; clear: both; visibility: hidden; }
+.bdList table td{display: inline;border: none !important;}
+.bdList tbody tr:last-child{border: none !important;}
+.bdList tbody tr td.title{display: inline-block;width:85%;height: 100%;float: left;font-weight: bold;}
+.bdList tbody tr td:first-child{float: left;width: 15%;display: inline-block;height: 50px;line-height: 50px;}
+.bdList thead{display: none;}
+.bdList table,
+.bdList tbody{display: block;width: 100%;}
+ */
+/* .pageInfomation .manager{display: none;}*/
+

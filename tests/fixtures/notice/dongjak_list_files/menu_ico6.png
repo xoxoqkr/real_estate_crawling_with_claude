@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<title>동작구청 홈페이지 서비스 일시 중단안내 | 동작구청</title>
+</head>
+
+<body style="">
+<div class="constructSet">
+  <img src="./construction2.gif" alt="동작구청 홈페이지 서비스가 일시 중단되었습니다. 빠른 시간내에 서비스 재개하도록 하겠습니다. 불편드려 죄송합니다.">
+</div>
+<style type="text/css">
+  body{margin:0; padding:0;text-align: center;}
+  .constructSet {position: relative;display:inline-block;text-align: center;margin:0 auto;}
+  .constructSet img{width: 100%;}
+  .constructTxt {position: absolute;width: 50%;text-align: left;margin-left: 44%; margin-top: 190px;}
+  .constructTxt h1{font-size: 40px;letter-spacing: -3px;}
+  .constructTxt ul{padding-left: 22px;}
+  .constructTxt li {margin-bottom: 10px;}
+  .constructTxt p.refer{margin-top: 0;margin-bottom: 5px;}
+  .red{color: #7f0000;}
+@media (max-width:1200px) {
+    .constructTxt {width: 50%;text-align: left;margin-left: 44%; margin-top: 130px;}
+     .constructTxt h1{font-size: 30px;letter-spacing: -2px;}
+}
+@media (max-width:1000px) {
+    .constructTxt {width: 50%;text-align: left;margin-left: 44%; margin-top: 100px;}
+     .constructTxt h1{font-size: 30px;letter-spacing: -2px;}
+}
+@media (max-width:800px) {
+    .constructTxt {width: 60%;text-align: left;margin-left: 40%; margin-top: 50px;}
+     .constructTxt h1{font-size: 24px;letter-spacing: -2px;}
+}
+@media (max-width:767px) {
+    .constructTxt {position:relative;width: 80%;text-align: left;margin-left: 10%; margin-top: 50px;}
+     .constructTxt h1{font-size: 16px;letter-spacing: -2px;}
+}
+
+</style>
+</body>
+</html>

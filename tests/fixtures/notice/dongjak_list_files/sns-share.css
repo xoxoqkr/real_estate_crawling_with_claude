@@ -1,0 +1,43 @@
+/* sns-share.css — 기획서 p.11 '공유하기' 팝업 모양. 색·간격은 퍼블리싱 시안에 맞춰 조정 */
+.sns-share-btn { background: none; border: 0; /*padding: 4px; */cursor: pointer; /*line-height: 0;*/line-height: unset; }
+.sns-share-btn[aria-expanded="true"] { color: #2b6be4; }
+
+.sns-share-pop {
+	position: absolute; z-index: 1000; width: 270px; padding: 18px 20px 20px;
+	background: #fff; border: 1px solid #e3e5e8; border-radius: 12px;
+	box-shadow: 0 6px 24px rgba(0, 0, 0, .12); font-size: 14px; color: #222;
+}
+.sns-share-pop[hidden] { display: none; }
+.sns-share-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.sns-share-head strong { font-size: 16px; }
+.sns-share-close { background: none; border: 0; font-size: 24px; line-height: 1; cursor: pointer; color: #333; }
+
+.sns-share-list { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 14px; }
+.sns-share-item { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; background: none; border: 0; cursor: pointer; font-size: 12px; color: #333; }
+.sns-ico { width: 40px; height: 40px; border-radius: 50%; display: block; background: center / 100% no-repeat; }
+/* 로고: icons/*.svg를 그대로 넣은 것. 기획서 p.11 모양 기준. 각 사 공식 로고 파일을 받으면 background-image만 교체 */
+.sns-ico-facebook  { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3CclipPath id='c'%3E%3Ccircle cx='20' cy='20' r='20'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle cx='20' cy='20' r='20' fill='%231877F2'/%3E%3Cpath clip-path='url(%23c)' fill='%23fff' d='M22.3 40V24.6h4.6l.7-5.4h-5.3v-3.4c0-1.6.5-2.6 2.7-2.6h2.8V8.4c-.5-.1-2.2-.2-4.1-.2-4.1 0-6.9 2.5-6.9 7.1v3.9h-4.6v5.4h4.6V40z'/%3E%3C/svg%3E"); }
+.sns-ico-kakao     { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%23FEE500'/%3E%3Cpath fill='%233C1E1E' d='M20 10.5c-6.4 0-11.5 4-11.5 9 0 3.2 2.1 6 5.3 7.6l-1.1 4.1c-.1.4.3.7.6.5l4.8-3.2c.6.1 1.3.1 1.9.1 6.4 0 11.5-4 11.5-9s-5.1-9.1-11.5-9.1z'/%3E%3C/svg%3E"); }
+.sns-ico-band      { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%2300EE65'/%3E%3Cg fill='%23002A19' transform='translate(1.15 1.85) scale(.5)'%3E%3Cpath d='M33.869 35.957v-6.571c.932-.214 1.864-.357 3.8-.357 6.454 0 11.689 5.143 11.689 11.643s-5.235 11.785-11.689 11.785-11.76-5.285-11.76-11.785V12.315h6.597v28.428c0 2.714 2.223 5 5.02 5s5.235-2.286 5.235-5-2.443-4.831-5.235-5a16 16 0 0 0-3.657.214'/%3E%3Cpath d='M33.869 28.172v-6.643c1.004-.143 2.08-.357 3.872-.357 10.828 0 19.649 8.643 19.649 19.5S48.57 60.315 37.74 60.315c-10.828 0-19.72-8.715-19.72-19.643V12.315h6.597v28.428c0 7.214 5.737 13 13.051 13 7.315 0 13.123-5.786 13.123-13s-5.88-12.928-13.123-12.928c-1.72 0-2.868.214-3.8.357'/%3E%3C/g%3E%3C/svg%3E"); }
+.sns-ico-naverblog { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%2303C75A'/%3E%3Cpath fill='%23fff' d='M12.5 11h15a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-5l-2.5 3-2.5-3h-5a4 4 0 0 1-4-4v-8a4 4 0 0 1 4-4z'/%3E%3Ctext x='20' y='22.4' text-anchor='middle' font-family='Arial, Helvetica, sans-serif' font-size='8.2' font-weight='700' fill='%2303C75A'%3Eblog%3C/text%3E%3C/svg%3E"); }
+.sns-ico-x         { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='20' fill='%23000'/%3E%3Cpath fill='%23fff' transform='translate(11 11) scale(.75)' d='M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z'/%3E%3C/svg%3E"); }
+.sns-ico-instagram { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='1' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23FEDA75'/%3E%3Cstop offset='.35' stop-color='%23FA7E1E'/%3E%3Cstop offset='.6' stop-color='%23D62976'/%3E%3Cstop offset='.85' stop-color='%23962FBF'/%3E%3Cstop offset='1' stop-color='%234F5BD5'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='20' cy='20' r='20' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.4'%3E%3Crect x='11' y='11' width='18' height='18' rx='5.2'/%3E%3Ccircle cx='20' cy='20' r='4.4'/%3E%3C/g%3E%3Ccircle cx='25.2' cy='14.8' r='1.4' fill='%23fff'/%3E%3C/svg%3E"); }
+
+.sns-share-copy { display: flex; border: 1px solid #222; border-radius: 6px; /*overflow: hidden; */}
+.sns-share-url { flex: 1; min-width: 0; border: 0; padding: 10px 12px; font-size: 13px; color: #555; background: #fff; }
+.sns-share-copybtn { border: 0; background: #222; color: #fff; padding: 0 12px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.sns-share-copybtn:focus-visible{outline:2px dashed red;}
+
+
+/* 인스타그램 확인창 */
+.sns-share-modal { position: fixed; inset: 0; z-index: 1001; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .4); padding: 16px; }
+.sns-share-modal[hidden] { display: none; }
+.sns-share-modal-box { width: 100%; max-width: 340px; background: #fff; border-radius: 12px; padding: 22px 22px 18px; box-shadow: 0 8px 30px rgba(0, 0, 0, .2); color: #222; }
+.sns-share-modal-title { display: block; font-size: 16px; margin-bottom: 10px; }
+.sns-share-modal-msg { margin: 0 0 18px; font-size: 14px; line-height: 1.6; white-space: pre-line; color: #444; }
+.sns-share-modal-btns { display: flex; justify-content: flex-end; gap: 8px; }
+.sns-share-modal-btns button { min-width: 72px; padding: 9px 14px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+.sns-share-modal-btns button:focus-visible{outline:2px dashed red;}
+.sns-share-modal-cancel { background: #fff; border: 1px solid #ccc; color: #333; }
+.sns-share-modal-ok { background: #222; border: 1px solid #222; color: #fff; }
+.sns-share-modal-btns button[hidden] { display: none; }

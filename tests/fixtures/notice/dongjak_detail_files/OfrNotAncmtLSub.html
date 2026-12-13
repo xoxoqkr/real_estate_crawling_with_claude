@@ -1,0 +1,125 @@
+
+<!-- saved from url=(0081)https://dongjak.eminwon.seoul.kr/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do -->
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<title> 입법/고시/공고 상세화면</title>
+<link rel="stylesheet" href="./style.css" type="text/css">
+
+<link rel="stylesheet" href="./PlnOfrStyle.css">
+<link rel="stylesheet" href="./bootstrap.css">
+<link rel="stylesheet" href="./common.css">
+<link rel="stylesheet" href="./dongjak.css">
+<link rel="stylesheet" href="./sub.css">
+<script type="text/javascript" src="./calendar.js"></script>
+<script type="text/javascript" src="./common.js"></script>
+
+<script language="JavaScript">
+//-------------------------------------------------------------------
+// 설명   : 고시공고 목록 조회
+//-------------------------------------------------------------------
+	function goPage(){
+		var f = document.form;
+
+		f.target = "_self";
+		f.action = "/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do";
+		f.method.value   = 'selectListOfrNotAncmt'; //Action
+		f.methodnm.value = 'selectListOfrNotAncmtHomepage';
+		f.submit();
+	}
+//-------------------------------------------------------------------
+// 설명   : 고시공고 첨부파일 다운로드
+//-------------------------------------------------------------------
+	function goDownLoad(de_user_file_nm, de_sys_file_nm, de_file_path){
+		var enc_de_user_file_nm = encodeURI(de_user_file_nm);
+		var enc_de_sys_file_nm = encodeURI(de_sys_file_nm);
+		var enc_de_file_path = encodeURI(de_file_path);
+		location.href="/emwp/jsp/ofr/FileDown.jsp?user_file_nm="+enc_de_user_file_nm+"&sys_file_nm="+enc_de_sys_file_nm+"&file_path="+enc_de_file_path;
+	}
+
+</script>
+
+</head>
+<body leftmargin="0" topmargin="0" data-new-gr-c-s-check-loaded="14.1353.0" data-gr-ext-installed="">
+
+<form name="form" method="post">
+<input type="hidden" name="jndinm" value="OfrNotAncmtEJB">
+<input type="hidden" name="context" value="NTIS">
+<input type="hidden" name="method" value="selectOfrNotAncmt">
+<input type="hidden" name="methodnm" value="selectOfrNotAncmtRegst">
+<input type="hidden" name="not_ancmt_sj" value="정비">
+<input type="hidden" name="pageIndex" value="">
+<input type="hidden" name="ofr_pageSize" value="10">
+<input type="hidden" name="homepage_pbs_yn" value="Y">
+<input type="hidden" name="subCheck" value="Y">
+<input type="hidden" name="not_ancmt_se_code" value="01,04">
+
+<div class="view">
+
+    <p class="subject">상도15구역 주택정비형 재개발사업 정비구역 지정(경미한 변경), 정비계획 결정(경미한 변경) 및 지구단위계획 결정(경미한 변경) 고시</p>
+
+    <dl>
+        <dt>고시공고구분</dt>
+        <dd>고시</dd>
+        <dt>게재제호</dt>
+        <dd></dd>
+    </dl>
+
+    <dl>
+        <dt>고시공고번호</dt>
+        <dd>서울특별시 동작구 고시 제2026-157호</dd>
+        <dt>등록일</dt>
+        <dd>2026-11-26</dd>
+    </dl>
+
+    <dl>
+        <dt>담당부서</dt>
+        <dd>도시정비과 / 02-820-1964</dd>
+        <dt>첨부파일</dt>
+        <dd><!-- 첨부파일 -->
+    
+        <strong>첨부파일</strong><br>
+        
+            <a href="https://dongjak.eminwon.seoul.kr/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do#n" onclick="goDownLoad('상도15구역 주택정비형 재개발사업 정비계획 결정 및 정비구역 지정 고시문.pdf','상도15구역 주택정비형 재개발사업 정비계획 결정 및 정비구역 지정 고시문_ofr_ofr__lkDLDkXBbhUugFN_20261123090456122_1.pdf','/ntishome/file/upload/ofr/ofr/20261123')">
+                상도15구역 주택정비형 재개발사업 정비계획 결정 및 정비구역 지정 고시문.pdf
+            </a><br>
+        
+    </dd>
+    </dl>
+
+    <!-- 본문 -->
+    <div class="dbData" style="width:100%">
+        서울특별시&nbsp;동작구&nbsp;상도동&nbsp;279번지&nbsp;일대&nbsp;상도&nbsp;제15구역&nbsp;주택정비형&nbsp;재개발사업&nbsp;시행을&nbsp;위하여&nbsp;서울특별시&nbsp;고시&nbsp;제2025-178호(2025.04.03.)로&nbsp;‘주택정비형&nbsp;재개발구역&nbsp;정비계획&nbsp;결정&nbsp;및&nbsp;정비구역&nbsp;지정,&nbsp;지구단위계획&nbsp;결정&nbsp;및&nbsp;지형도면&nbsp;고시’된&nbsp;주택정비형&nbsp;재개발사업에&nbsp;대하여&nbsp;「도시&nbsp;및&nbsp;주거환경정비법」&nbsp;16조에&nbsp;따라&nbsp;정비계획&nbsp;결정&nbsp;및&nbsp;정비구역&nbsp;지정(경미한&nbsp;변경)하고,&nbsp;「도시&nbsp;및&nbsp;주거환경정비법」&nbsp;제17조&nbsp;및&nbsp;「국토의&nbsp;계획&nbsp;및&nbsp;이용에&nbsp;관한&nbsp;법률」&nbsp;제50조에&nbsp;따라&nbsp;지구단위계획구역&nbsp;및&nbsp;지구단위계획으로&nbsp;결정·고시하며,&nbsp;「토지이용규제&nbsp;기본법」&nbsp;제8조에&nbsp;따라&nbsp;지형도면을&nbsp;고시합니다.
+        <div class="hidden"></div>
+    </div>
+
+    
+
+    <!-- 버튼 -->
+    <div class="btnSet">
+        <a href="https://dongjak.eminwon.seoul.kr/emwp/gov/mogaha/ntis/web/ofr/action/OfrAction.do#n" class="b-list" onclick="goPage()">목록</a>
+    </div>
+
+</div>
+</form>
+
+
+</body><grammarly-desktop-integration data-grammarly-shadow-root="true" style="visibility: visible !important;"><template shadowrootmode="open"><style>
+      div.grammarly-desktop-integration {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+        -moz-user-select: none;
+        -webkit-user-select: none;
+        -ms-user-select:none;
+        user-select:none;
+      }
+
+      div.grammarly-desktop-integration:before {
+        content: attr(data-content);
+      }
+    </style><div aria-label="grammarly-integration" role="group" tabindex="-1" class="grammarly-desktop-integration" data-content="{&quot;mode&quot;:&quot;full&quot;,&quot;isActive&quot;:true,&quot;isUserDisabled&quot;:false}"></div></template></grammarly-desktop-integration></html>

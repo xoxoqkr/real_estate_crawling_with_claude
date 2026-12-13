@@ -9,3 +9,4 @@ data/state/browser_profile/
 /ydp_*.html
 /dongjak_*
 data/state/web_local.json
+data/wedding.db

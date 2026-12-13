@@ -1,0 +1,170 @@
+
+IMG { border: none }
+
+/* Body, Scrollbar Style */
+body { BACKGROUND-COLOR:#FFFFFF; COLOR: #545454; FONT-FAMILY: "돋움"; FONT-SIZE:12px; BORDER: 0;
+      SCROLLBAR-FACE-COLOR: #e6e6e6;
+      SCROLLBAR-SHADOW-COLOR: #c9c9c9;
+      SCROLLBAR-3DLIGHT-COLOR: #c9c9c9;
+      SCROLLBAR-ARROW-COLOR: #FFFFFF;
+      SCROLLBAR-DARKSHADOW-COLOR: #FFFFFF;
+      SCROLLBAR-BASE-COLOR: #e6e6e6;
+      margin-left:"23px"; margin-right:"0px"; margin-top:"16px"; margin-bottom:"0px";;
+}
+
+table				{ COLOR: #545454; FONT-FAMILY: "돋움"; FONT-SIZE:12px ;LINE-HEIGHT:17px }
+tr					{ COLOR: #545454; FONT-FAMILY: "돋움"; FONT-SIZE:12px ;LINE-HEIGHT:17px }
+td					{ COLOR: #545454; FONT-FAMILY: "돋움"; FONT-SIZE:9pt ;LINE-HEIGHT:22px }
+form        { COLOR: #545454; PADDING : 0; MARGIN: 0 }
+select      { COLOR: #545454; FONT-FAMILY: "돋움"; FONT-SIZE:12px; BACKGROUND:#f1f1f1 }
+textarea    { COLOR: #545454; FONT-FAMILY: "돋움"; FONT-SIZE:12px; LINE-HEIGHT:14pt; margin:0 0 0 0; border: 1px solid #848484;}
+input       { COLOR: #545454; FONT-FAMILY: "돋움"; FONT-SIZE:12px; height:21; margin:0 0 0 0; border: 1px solid #dedede; background-color:#f1f1f1}
+
+.ftbutton { font-size:9pt; color:#000000;
+font-family:"돋움체, Arial";
+text-align:center;
+}
+
+/* Basic Hyperlink */
+A:link    { COLOR: #545454; TEXT-DECORATION: none }
+A:visited { COLOR: #545454; TEXT-DECORATION: none }
+A:hover   { COLOR: #e77801; TEXT-DECORATION: none }
+
+/* green Style */
+.g_line {
+	border-top-width: 2px;
+	border-top-style: solid;
+	border-top-color: b0e4db;
+
+}
+.g_td01 {
+	height: 27px;
+	background-color: e9f7f4;
+	border-left-width: 1px;
+	border-left-style: solid;
+	border-left-color: b0e4db;
+	border-right-width: 1px;
+	border-right-style: solid;
+	border-right-color: b0e4db;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: b0e4db;
+	text-align: center;
+	padding-right: 5px;
+	color:489e81;
+}
+.g_td02 {
+	background-color: ffffff;
+	border-left-width: 1px;
+	border-left-style: solid;
+	border-left-color: b0e4db;
+	border-right-width: 1px;
+	border-right-style: solid;
+	border-right-color: b0e4db;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: b0e4db;
+	padding:3 7 3 7
+}
+
+.g_td03 {
+	height: 27px;
+	background-color: BAE6E7;
+	border-left-width: 1px;
+	border-left-style: solid;
+	border-left-color: b0e4db;
+	border-right-width: 1px;
+	border-right-style: solid;
+	border-right-color: b0e4db;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: b0e4db;
+	text-align: center;
+	padding-right: 5px;
+	color:535353;
+}
+
+.g_td04 {
+	height: 27px;
+	background-color: F5FAF5;
+	border-left-width: 1px;
+	border-left-style: solid;
+	border-left-color: b0e4db;
+	border-right-width: 1px;
+	border-right-style: solid;
+	border-right-color: b0e4db;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: b0e4db;
+	text-align: left;
+	padding-right: 5px;
+	color:535353;
+}
+
+.g_td05 {
+	height: 27px;
+	background-color: F5FAF5;
+	border-left-width: 1px;
+	border-left-style: solid;
+	border-left-color: b0e4db;
+	border-right-width: 1px;
+	border-right-style: solid;
+	border-right-color: b0e4db;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: b0e4db;
+	text-align: center;
+	font-weight: bold;
+	padding-right: 5px;
+	color:489e81;
+}
+
+.g_tit {
+    height: 27px;
+	background-color: d4f0ea;
+	border-right-width: 1px;
+	border-right-style: solid;
+	border-right-color: b0e4db;
+	border-top-width: 1px;
+	border-top-style: solid;
+	border-top-color: b0e4db;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: b0e4db;
+	text-align:center;
+	color:489e81;
+}
+.g_tit2 {
+	height: 27px;
+	background-color: d4f0ea;
+	border-top-width: 1px;
+	border-top-style: solid;
+	border-top-color: b0e4db;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: b0e4db;
+	text-align:center;
+	color:489e81;
+}
+.g_con {
+	border-right-width: 1px;
+	border-right-style: solid;
+	border-right-color: b0e4db;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: b0e4db;
+	padding:3 7 3 7
+}
+.g_con2 {
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+	border-bottom-color: b0e4db;
+	padding:3 7 3 7
+}
+
+/* Table */
+.tbl { width:639; border-collapse:collapse;}
+.tb2 { width:780; border-collapse:collapse;}
+
+.title       { COLOR: #545454; FONT-FAMILY: "돋움"; FONT-SIZE:15px; FONT-WEIGHT: "bold"; line-height: 15pt }
+.title1       { COLOR: #545454; FONT-FAMILY: "돋움"; FONT-SIZE:30px; FONT-WEIGHT: "bold"; line-height: 20pt }

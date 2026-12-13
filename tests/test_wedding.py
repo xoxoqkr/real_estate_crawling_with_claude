@@ -192,7 +192,13 @@ def test_wedding_access():
 
 
 # ---------------------------------------------------------------- 앱 화면
-def _run(tmp_path, monkeypatch):
+def _pick(at, section):
+    """위쪽 화면 선택 버튼에서 section을 고른다."""
+    [r for r in at.radio if r.key == "section"][0].set_value(section)
+    at.run()
+
+
+def _run(tmp_path, monkeypatch, section="결혼 준비"):
     import streamlit as st
     from streamlit.testing.v1 import AppTest
     st.cache_resource.clear()  # 저장소 객체가 캐시되므로 테스트마다 비운다
@@ -202,14 +208,15 @@ def _run(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parent.parent
     at = AppTest.from_file(str(root / "web" / "app.py"), default_timeout=90)
     at.run()
+    if section and section != "경매 재개발":
+        _pick(at, section)
     return at
 
 
 def test_app_has_three_wedding_subtabs_and_keeps_data(tmp_path, monkeypatch):
     at = _run(tmp_path, monkeypatch)
     assert not at.exception
-    labels = [t.label for t in at.tabs]
-    assert labels[:2] == ["경매 재개발", "결혼 준비"] and labels[2:] == ["마일스톤", "예식장 비용 비교", "결혼 예산"]
+    assert [t.label for t in at.tabs] == ["마일스톤", "예식장 비용 비교", "결혼 예산"]
     assert at.get("progress")[0].text.startswith("54개 중 3개 완료")
     # 체크하고 → 새 세션(새로고침)에서도 남아 있다
     [c for c in at.checkbox if c.label == "희망 예식 시기 범위 정하기"][0].check().run()
@@ -242,3 +249,30 @@ def test_wedding_tab_denied_for_other_email(tmp_path, monkeypatch):
     assert not at.exception
     assert any("허용된 사람만" in i.value for i in at.info)
     assert not at.get("progress")  # 마일스톤이 그려지지 않음
+
+
+def test_wedding_section_hides_auction_sidebar(tmp_path, monkeypatch):
+    at = _run(tmp_path, monkeypatch, section="결혼 준비")
+    assert not at.exception
+    assert not at.sidebar.multiselect and not at.sidebar.radio  # 경매용 왼쪽 필터는 그리지 않는다
+    assert any("stSidebar" in m.value and "display: none" in m.value for m in at.markdown)  # 사이드바 자체도 숨김
+    assert at.get("progress")  # 결혼 준비 화면은 그려짐
+    auction = _run(tmp_path, monkeypatch, section="경매 재개발")
+    assert not auction.exception and len(auction.sidebar.multiselect) == 4
+    assert not auction.get("progress") and not any("stSidebar" in m.value and "display: none" in m.value for m in auction.markdown)
+
+
+def test_filters_survive_switching_to_wedding_and_back(tmp_path, monkeypatch):
+    at = _run(tmp_path, monkeypatch, section="경매 재개발")
+    gu = [m for m in at.sidebar.multiselect if m.label == "구"][0]
+    first = list(gu.options)[0]
+    gu.set_value([first]).run()
+    at.sidebar.text_input[-1].input("관악").run()
+    _pick(at, "결혼 준비")
+    assert not at.sidebar.multiselect
+    _pick(at, "경매 재개발")
+    assert not at.exception
+    back = [m for m in at.sidebar.multiselect if m.label == "구"][0]
+    assert list(back.value) == [first]  # 갔다 와도 필터가 그대로
+    assert at.sidebar.text_input[-1].value == "관악"
+    assert not at.warning or all("위젯" not in w.value for w in at.warning)

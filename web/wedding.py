@@ -39,7 +39,7 @@ def secret(name: str) -> str:
 
 def who() -> str:
     email = getattr(getattr(st, "user", None), "email", None)
-    return email or st.session_state.get("who", "")
+    return email or st.session_state.get("_kept", {}).get("who", "")
 
 
 def meta_caption(name: str):
@@ -245,6 +245,7 @@ def budget_tab():
 
 # ---------------------------------------------------------------- 진입점
 def render():
+    st.title("결혼 준비")
     access = wd.wedding_access(getattr(getattr(st, "user", None), "email", "") or "", secret("WEDDING_ALLOWED_EMAILS"))
     if access == "denied":
         st.info("이 탭은 접근이 허용된 사람만 볼 수 있습니다.")

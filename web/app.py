@@ -53,11 +53,18 @@ def load_zones() -> list:
     return store().load_zones()
 
 
+def kept() -> dict:
+    """결혼 준비로 갔다 돌아와도 유지할 값(필터·이름·화면 설정). 안 그려진 위젯의 상태는 Streamlit이 지우므로 따로 둔다."""
+    return st.session_state.setdefault("_kept", {})
+
+
 def who(box) -> str:
     email = getattr(getattr(st, "user", None), "email", None)
     if email:
         return email
-    return box.text_input("이름 (상태를 바꾼 사람으로 기록)", key="who").strip()
+    name = box.text_input("이름 (상태를 바꾼 사람으로 기록)", value=kept().get("who", "")).strip()
+    kept()["who"] = name
+    return name
 
 
 def user_agent() -> str:
@@ -100,23 +107,39 @@ def main():
 
     # 화면 종류: 휴대폰이면 필터를 맨 위 접이식 칸으로, 목록·상세를 세로로 쌓는다. 설정에서 바꿀 수 있다
     auto_mobile = is_mobile(user_agent())
-    mode = st.session_state.get("mode", "자동")
+    K = kept()
+    mode = K.get("mode", "자동")
     mobile = auto_mobile if mode == "자동" else mode == "모바일"
     box = st.expander("필터·설정", expanded=False) if mobile else st.sidebar
-    box.radio("화면", ["자동", "PC", "모바일"], key="mode", horizontal=True,
-              help="자동은 기기를 보고 고릅니다. 아이패드는 PC 화면이 기본입니다.")
+    K["mode"] = box.radio("화면", ["자동", "PC", "모바일"], index=["자동", "PC", "모바일"].index(mode), horizontal=True,
+                        help="자동은 기기를 보고 고릅니다. 아이패드는 PC 화면이 기본입니다.")
     me = who(box)
 
     (box.subheader if mobile else box.header)("필터")  # 식 문장은 Streamlit이 화면에 그리므로 호출로 쓴다
-    gus = box.multiselect("구", sorted(df["구"].unique()), default=sorted(df["구"].unique()))
-    verdicts = box.multiselect("판정", ["구역안", "구역걸침", "경계근접*", "해당없음", "좌표실패"], default=["구역안", "구역걸침"])
-    stages = box.multiselect("입주권단계", sorted(df["입주권단계"].unique()),
-                             default=[s for s in ["A", "B", "C", "단계미확인"] if s in set(df["입주권단계"])])
-    statuses = box.multiselect("검토 상태", STATUSES, default=["미확인", "확인 완료"])
-    only_new = box.checkbox("이번에 새로 들어온 물건만")
+    def pick(name, options, default):  # 저장해 둔 선택 중 지금 선택지에 있는 것만 복원
+        saved = [x for x in K.get(name, default) if x in options]
+        return saved if name in K else default
+
+    all_gus = sorted(df["구"].unique())
+    stage_opts = sorted(df["입주권단계"].unique())
+    gus = box.multiselect("구", all_gus, default=pick("gus", all_gus, all_gus))
+    verdict_opts = ["구역안", "구역걸침", "경계근접*", "해당없음", "좌표실패"]
+    verdicts = box.multiselect("판정", verdict_opts, default=pick("verdicts", verdict_opts, ["구역안", "구역걸침"]))
+    stages = box.multiselect("입주권단계", stage_opts,
+                             default=pick("stages", stage_opts, [s for s in ["A", "B", "C", "단계미확인"] if s in set(df["입주권단계"])]))
+    statuses = box.multiselect("검토 상태", STATUSES, default=pick("statuses", STATUSES, ["미확인", "확인 완료"]))
+    only_new = box.checkbox("이번에 새로 들어온 물건만", value=K.get("only_new", False))
     dmin, dmax = df["매각기일"].min(), df["매각기일"].max()
-    dr = box.date_input("매각기일", value=(dmin.date(), dmax.date()), min_value=dmin.date(), max_value=dmax.date()) if pd.notna(dmin) else None
-    text = box.text_input("검색 (주소·구역명·사건번호·특수조건·메모)")
+    dr = None
+    if pd.notna(dmin):
+        lo, hi = dmin.date(), dmax.date()
+        saved_dr = K.get("dr")
+        start = tuple(saved_dr) if saved_dr and len(saved_dr) == 2 and lo <= saved_dr[0] <= saved_dr[1] <= hi else (lo, hi)
+        dr = box.date_input("매각기일", value=start, min_value=lo, max_value=hi)
+    text = box.text_input("검색 (주소·구역명·사건번호·특수조건·메모)", value=K.get("text", ""))
+    K.update(gus=gus, verdicts=verdicts, stages=stages, statuses=statuses, only_new=only_new, text=text)
+    if dr is not None and len(dr) == 2:  # 날짜를 하나만 고른 중간 상태는 저장하지 않는다
+        K["dr"] = tuple(dr)
 
     view = apply_filters(df, gus, verdicts, stages, statuses, only_new, dr, None, text).sort_values(
         ["입주권단계", "매각기일"]).reset_index(drop=True)
@@ -223,9 +246,20 @@ def main():
             detail(sel)
 
 
-tab_auction, tab_wedding = st.tabs(["경매 재개발", "결혼 준비"])  # 기존 화면은 첫 탭으로 그대로 둔다
-with tab_auction:
-    main()
-with tab_wedding:
+SECTIONS = ["경매 재개발", "결혼 준비"]
+HIDE_SIDEBAR_CSS = """<style>
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"] { display: none; }
+</style>"""
+
+
+def section_picker() -> str:
+    """위쪽 화면 선택. st.tabs는 어느 탭이 열렸는지 알려주지 않아서(왼쪽 필터를 숨기려면 알아야 한다) 가로 선택 버튼으로 둔다."""
+    return st.radio("화면 선택", SECTIONS, key="section", horizontal=True, label_visibility="collapsed")
+
+
+if section_picker() == "결혼 준비":
+    st.markdown(HIDE_SIDEBAR_CSS, unsafe_allow_html=True)
     import wedding
     wedding.render()
+else:
+    main()

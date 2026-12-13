@@ -24,7 +24,8 @@ OWNERS = ["함께", "태준", "민영"]
 VENUE_STATUS = ["관심", "투어 완료", "가계약", "계약"]
 BURDEN = ["태준", "민영", "양가", "공동"]
 DEFAULT_GUESTS = 150
-LINKED_BUDGET_ITEM = "예식장"
+LINKED_CATEGORY = "예식장"
+LINKED_ITEM = "예식장(계약)"  # 계약한 예식장의 총 예상 비용이 이 세부항목의 예산에 자동으로 들어간다
 
 SQL_TABLE = """create table wedding_docs (key text primary key, data jsonb not null,
                           updated_by text default '', updated_at timestamptz default now());
@@ -67,7 +68,8 @@ VENUE_COLS = ["예식장명", "지역", "투어일", "예식 날짜·시간 후�
 VENUE_MONEY = ["대관료", "식대 1인", "음주류", "꽃장식", "기타 옵션", "계약금"]
 VENUE_COUNTS = ["보증인원", "예상 하객 수"]
 VENUE_TEXT = ["예식장명", "지역", "예식 날짜·시간 후보", "잔금 납부 시기", "위약금 조건", "메모"]
-BUDGET_COLS = ["항목", "예산", "실제 지출", "부담", "메모"]
+BUDGET_COLS = ["대분류", "세부항목", "예산", "실제 지출", "부담", "메모"]
+BUDGET_CATEGORIES = ["예식장", "스드메", "예물·예복", "신혼여행", "신혼집·가전가구", "상견례·예단", "기타"]
 
 
 def now_iso() -> str:
@@ -285,28 +287,58 @@ def chart_frame(calc: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["예식장명", "구성", "금액", "총 예상 비용"])
 
 
-# ---------------------------------------------------------------- 결혼 예산
-SEED_BUDGET = [LINKED_BUDGET_ITEM, "스드메", "예물·예복", "신혼여행", "신혼집·가전가구", "기타"]
+# ---------------------------------------------------------------- 결혼 예산 (대분류 → 세부항목)
+SEED_BUDGET = [
+    ("예식장", LINKED_ITEM), ("스드메", "스튜디오 촬영"), ("스드메", "드레스"), ("스드메", "메이크업"),
+    ("예물·예복", "예물(반지)"), ("예물·예복", "예복"), ("신혼여행", "항공"), ("신혼여행", "숙소"),
+    ("신혼집·가전가구", "집(보증금·매매대금)"), ("신혼집·가전가구", "가전"), ("신혼집·가전가구", "가구"),
+    ("상견례·예단", "상견례 식사"), ("기타", "기타"),
+]
 
 
 def seed_budget() -> list:
-    return [{"항목": i, "예산": 0, "실제 지출": 0, "부담": "공동", "메모": ""} for i in SEED_BUDGET]
+    return [{"대분류": c, "세부항목": i, "예산": 0, "실제 지출": 0, "부담": "공동", "메모": ""} for c, i in SEED_BUDGET]
+
+
+def _migrate_legacy(df: pd.DataFrame) -> pd.DataFrame:
+    """예전 표(항목 한 칸)를 대분류/세부항목으로 옮긴다: 항목이 대분류 이름이면 대분류로, 아니면 '기타' 아래 세부항목으로."""
+    if "항목" not in df.columns or "세부항목" in df.columns:
+        return df
+    df = df.copy()
+    item = df["항목"].map(_text)
+    is_cat = item.isin(BUDGET_CATEGORIES)
+    df["대분류"] = item.where(is_cat, "기타")
+    df["세부항목"] = item.where(~is_cat, "")
+    df.loc[item == LINKED_CATEGORY, "세부항목"] = LINKED_ITEM  # 예전 '예식장' 행은 자동 연결 행으로
+    return df
 
 
 def normalize_budget(df: pd.DataFrame) -> pd.DataFrame:
-    df = df.copy() if df is not None else pd.DataFrame()
+    df = _migrate_legacy(df.copy() if df is not None else pd.DataFrame())
     for c in BUDGET_COLS:
         if c not in df.columns:
             df[c] = None
     out = pd.DataFrame(index=df.index)
-    out["항목"] = df["항목"].map(_text)
+    cat = df["대분류"].map(_text)
+    out["대분류"] = cat.where(cat.isin(BUDGET_CATEGORIES), "기타")
+    out["세부항목"] = df["세부항목"].map(_text)
     out["예산"] = df["예산"].map(_int)
     out["실제 지출"] = df["실제 지출"].map(_int)
     b = df["부담"].map(_text)
     out["부담"] = b.where(b.isin(BURDEN), "공동")
     out["메모"] = df["메모"].map(_text)
-    keep = (out["항목"] != "") | (out["예산"] > 0) | (out["실제 지출"] > 0)
+    keep = (out["세부항목"] != "") | (out["예산"] > 0) | (out["실제 지출"] > 0)  # 대분류만 고른 빈 행은 버림
     return out.loc[keep, BUDGET_COLS].reset_index(drop=True)
+
+
+def sort_by_category(df: pd.DataFrame) -> pd.DataFrame:
+    """처음 불러올 때만 대분류 순서로 모은다(편집 중에는 순서를 바꾸지 않는다). 같은 대분류 안의 순서는 유지."""
+    order = {c: i for i, c in enumerate(BUDGET_CATEGORIES)}
+    return df.assign(_o=df["대분류"].map(order)).sort_values("_o", kind="stable").drop(columns="_o").reset_index(drop=True)
+
+
+def _is_linked(df: pd.DataFrame):
+    return (df["대분류"] == LINKED_CATEGORY) & (df["세부항목"] == LINKED_ITEM)
 
 
 def linked_budget(contracted: list):
@@ -317,29 +349,38 @@ def linked_budget(contracted: list):
 
 
 def apply_link(budget: pd.DataFrame, linked_amount):
-    """'예식장' 항목 행의 예산을 계약한 예식장 비용으로 덮은 표(화면·합계용). 연결할 금액이 없으면 그대로."""
+    """'예식장 › 예식장(계약)' 세부항목의 예산을 계약한 예식장 비용으로 덮은 표(화면·합계용). 그 행이 없으면 맨 위에 보태 준다.
+    연결할 금액이 없으면(계약한 예식장이 없으면) 그대로 둔다."""
     b = normalize_budget(budget)
-    if linked_amount is not None:
-        b.loc[b["항목"] == LINKED_BUDGET_ITEM, "예산"] = int(linked_amount)
+    if linked_amount is None:
+        return b
+    if not _is_linked(b).any():
+        row = pd.DataFrame([{"대분류": LINKED_CATEGORY, "세부항목": LINKED_ITEM, "예산": 0, "실제 지출": 0, "부담": "공동", "메모": ""}])
+        b = pd.concat([row, b], ignore_index=True)
+    b.loc[_is_linked(b), "예산"] = int(linked_amount)
     return b
 
 
 def keep_manual_value(edited: pd.DataFrame, stored: pd.DataFrame, linked_amount) -> pd.DataFrame:
-    """저장할 표: 연결로 덮어 보여 준 '예식장' 예산은 저장하지 않고 직접 입력해 둔 값을 유지한다."""
+    """저장할 표: 연결로 덮어 보여 준 예산은 저장하지 않고 직접 입력해 둔 값을 유지한다(화면에서 보태 준 연결 행은 0)."""
     e = normalize_budget(edited)
     if linked_amount is None:
         return e
     manual = normalize_budget(stored)
-    m = manual.loc[manual["항목"] == LINKED_BUDGET_ITEM, "예산"]
-    e.loc[e["항목"] == LINKED_BUDGET_ITEM, "예산"] = int(m.iloc[0]) if len(m) else 0
+    m = manual.loc[_is_linked(manual), "예산"]
+    e.loc[_is_linked(e), "예산"] = int(m.iloc[0]) if len(m) else 0
     return e
 
 
 def budget_summary(b: pd.DataFrame) -> dict:
     b = normalize_budget(b)
     by = b.groupby("부담")[["예산", "실제 지출"]].sum().reindex(BURDEN, fill_value=0).reset_index()
+    cat = b.groupby("대분류").agg(예산=("예산", "sum"), 실제=("실제 지출", "sum"), 항목수=("세부항목", "size")).reindex(BUDGET_CATEGORIES)
+    cat = cat[cat["항목수"].notna()].reset_index().rename(columns={"index": "대분류", "실제": "실제 지출"})
+    cat[["예산", "실제 지출", "항목수"]] = cat[["예산", "실제 지출", "항목수"]].astype(int)
+    cat["차이"] = cat["예산"] - cat["실제 지출"]
     return {"budget": int(b["예산"].sum()), "actual": int(b["실제 지출"].sum()),
-            "diff": int(b["예산"].sum() - b["실제 지출"].sum()), "by": by}
+            "diff": int(b["예산"].sum() - b["실제 지출"].sum()), "by": by, "by_category": cat}
 
 
 # ---------------------------------------------------------------- 접근 제한

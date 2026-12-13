@@ -102,22 +102,67 @@ def test_venue_records_roundtrip_json_safe():
 
 
 # ---------------------------------------------------------------- 예산
+def _budget():
+    return pd.DataFrame([
+        {"대분류": "예식장", "세부항목": "예식장(계약)", "예산": 5_000_000, "실제 지출": 1_000_000, "부담": "공동"},
+        {"대분류": "스드메", "세부항목": "드레스", "예산": 2_000_000, "실제 지출": 2_500_000, "부담": "태준"},
+        {"대분류": "스드메", "세부항목": "메이크업", "예산": 1_000_000, "실제 지출": 0, "부담": "태준"},
+        {"대분류": "신혼집·가전가구", "세부항목": "가전", "예산": 0, "실제 지출": 2_000_000, "부담": "양가"}])
+
+
 def test_budget_link_summary_and_manual_value():
-    stored = pd.DataFrame([{"항목": "예식장", "예산": 5_000_000, "실제 지출": 1_000_000, "부담": "공동"},
-                           {"항목": "스드메", "예산": 3_000_000, "실제 지출": 0, "부담": "태준"},
-                           {"항목": "신혼집", "예산": 0, "실제 지출": 2_000_000, "부담": "양가"}])
+    stored = _budget()
     linked = wd.apply_link(stored, 15_000_000)
-    assert linked.loc[linked["항목"] == "예식장", "예산"].iloc[0] == 15_000_000
+    is_link = (linked["대분류"] == "예식장") & (linked["세부항목"] == "예식장(계약)")
+    assert linked.loc[is_link, "예산"].iloc[0] == 15_000_000
     assert wd.apply_link(stored, None).loc[0, "예산"] == 5_000_000  # 계약이 없으면 직접 입력값
     # 저장할 때는 연결 금액이 아니라 직접 입력한 값을 유지한다
     kept = wd.keep_manual_value(linked, stored, 15_000_000)
-    assert kept.loc[kept["항목"] == "예식장", "예산"].iloc[0] == 5_000_000
+    assert kept.loc[(kept["세부항목"] == "예식장(계약)"), "예산"].iloc[0] == 5_000_000
     s = wd.budget_summary(linked)
-    assert s["budget"] == 18_000_000 and s["actual"] == 3_000_000 and s["diff"] == 15_000_000
+    assert s["budget"] == 18_000_000 and s["actual"] == 5_500_000 and s["diff"] == 12_500_000
     by = s["by"].set_index("부담")
     assert by.loc["공동", "예산"] == 15_000_000 and by.loc["태준", "예산"] == 3_000_000 and by.loc["양가", "실제 지출"] == 2_000_000
     assert by.loc["민영", "예산"] == 0
     assert wd.linked_budget([("A", 10), ("B", 5)]) == (15, ["A", "B"]) and wd.linked_budget([]) == (None, [])
+
+
+def test_budget_category_subtotals():
+    cat = wd.budget_summary(wd.apply_link(_budget(), 15_000_000))["by_category"].set_index("대분류")
+    assert list(cat.index) == ["예식장", "스드메", "신혼집·가전가구"]  # 대분류 순서, 없는 분류는 빼고
+    assert cat.loc["스드메", "예산"] == 3_000_000 and cat.loc["스드메", "실제 지출"] == 2_500_000 and cat.loc["스드메", "항목수"] == 2
+    assert cat.loc["스드메", "차이"] == 500_000 and cat.loc["신혼집·가전가구", "차이"] == -2_000_000
+    assert cat.loc["예식장", "예산"] == 15_000_000
+    assert wd.budget_summary(pd.DataFrame(columns=wd.BUDGET_COLS))["by_category"].empty
+
+
+def test_budget_link_row_added_when_missing_and_not_saved():
+    stored = _budget().iloc[1:]  # 사용자가 자동 연결 행을 지운 경우
+    shown = wd.apply_link(stored, 9_000_000)
+    assert shown.iloc[0]["세부항목"] == "예식장(계약)" and shown.iloc[0]["예산"] == 9_000_000 and len(shown) == len(stored) + 1
+    kept = wd.keep_manual_value(shown, stored, 9_000_000)
+    assert kept.iloc[0]["예산"] == 0  # 화면에서 보탠 연결 값은 저장하지 않는다
+
+
+def test_budget_normalize_blank_rows_and_unknown_category():
+    df = pd.DataFrame([{"대분류": "이상한분류", "세부항목": " 선물 ", "예산": "x", "부담": "누구"},
+                       {"대분류": "스드메", "세부항목": "", "예산": None},  # 대분류만 고른 빈 행
+                       {"대분류": "스드메", "세부항목": None, "예산": 100}])  # 금액만 있는 행은 남김
+    n = wd.normalize_budget(df)
+    assert len(n) == 2 and n.iloc[0]["대분류"] == "기타" and n.iloc[0]["세부항목"] == "선물" and n.iloc[0]["부담"] == "공동"
+    assert n.iloc[0]["예산"] == 0 and n.iloc[1]["예산"] == 100
+
+
+def test_budget_legacy_rows_migrate_and_seed_sorted():
+    legacy = pd.DataFrame([{"항목": "예식장", "예산": 5_000_000}, {"항목": "스드메", "예산": 3_000_000}, {"항목": "헤어샵", "예산": 100_000}])
+    n = wd.normalize_budget(legacy)
+    assert n.loc[0, ["대분류", "세부항목"]].tolist() == ["예식장", "예식장(계약)"]  # 예전 '예식장' 행은 자동 연결 행
+    assert n.loc[1, "대분류"] == "스드메" and n.loc[1, "세부항목"] == ""
+    assert n.loc[2, ["대분류", "세부항목"]].tolist() == ["기타", "헤어샵"]
+    seed = wd.normalize_budget(pd.DataFrame(wd.seed_budget()))
+    assert len(seed) == 13 and seed["대분류"].isin(wd.BUDGET_CATEGORIES).all() and (seed["예산"] == 0).all()
+    shuffled = seed.iloc[::-1].reset_index(drop=True)
+    assert list(wd.sort_by_category(shuffled)["대분류"].unique()) == [c for c in wd.BUDGET_CATEGORIES if c in set(seed["대분류"])]
 
 
 # ---------------------------------------------------------------- 저장소
@@ -241,6 +286,7 @@ def test_app_renders_venues_and_budget_link(tmp_path, monkeypatch):
     assert m["후보 수"] == "2" and m["최저 총비용 예식장"] == "B홀" and m["계약한 예식장"] == "A홀"
     assert m["예산 합계"] == "15,000,000원"  # '계약' 예식장의 총 예상 비용이 예식장 예산에 연결됨
     assert any("자동 반영" in c.value for c in at.caption)
+    assert any("대분류별 소계" in h.value for h in at.subheader)  # 대분류 소계 카드가 그려진다
 
 
 def test_wedding_tab_denied_for_other_email(tmp_path, monkeypatch):

@@ -206,26 +206,45 @@ def venues_tab():
 
 
 # ---------------------------------------------------------------- 결혼 예산
+def _category_cards(cat: pd.DataFrame):
+    """대분류별 소계 카드: 예산·지출과 진행 막대. 지출이 예산을 넘으면 초과 표시."""
+    if cat.empty:
+        return
+    cols = st.columns(3)
+    for i, (_, r) in enumerate(cat.iterrows()):
+        budget, spent = int(r["예산"]), int(r["실제 지출"])
+        with cols[i % 3].container(border=True):
+            st.markdown(f"**{r['대분류']}** · 세부 {int(r['항목수'])}개")
+            st.markdown(f"예산 {won(budget)}  \n지출 {won(spent)}")
+            if budget > 0:
+                st.progress(min(spent / budget, 1.0), text=f"{spent / budget:.0%}" + (f" · 초과 {won(spent - budget)}" if spent > budget else ""))
+            elif spent > 0:
+                st.caption("예산 없이 지출만 있음")
+
+
 def budget_tab():
     _, vcalc = venues_calc_now()
     contracted = wd.venue_summary(vcalc)["contracted"] if vcalc is not None else []
     amount, names = wd.linked_budget(contracted)
 
-    snap = _snapshot("budget_snapshot", lambda: wd.normalize_budget(pd.DataFrame(
-        (docs().get("budget") or {"data": wd.seed_budget()})["data"], columns=wd.BUDGET_COLS)))
+    snap = _snapshot("budget_snapshot", lambda: wd.sort_by_category(wd.normalize_budget(pd.DataFrame(
+        (docs().get("budget") or {"data": wd.seed_budget()})["data"]))))
+    top = st.container()  # 합계·소계는 아래 표를 편집한 결과로 채우므로 자리를 먼저 잡아 둔다
     if amount is not None:
-        st.caption(f"'{wd.LINKED_BUDGET_ITEM}' 항목의 예산은 계약한 예식장({', '.join(names)})의 총 예상 비용 {won(amount)}으로 자동 반영됩니다."
-                   + (" (계약 상태가 여러 곳입니다. 합계로 계산합니다)" if len(names) > 1 else ""))
+        st.caption(f"'{wd.LINKED_CATEGORY} › {wd.LINKED_ITEM}' 세부항목의 예산은 계약한 예식장({', '.join(names)})의 총 예상 비용 "
+                   f"{won(amount)}으로 자동 반영됩니다." + (" (계약 상태가 여러 곳입니다. 합계로 계산합니다)" if len(names) > 1 else ""))
     else:
-        st.caption(f"예식장 탭에서 상태를 '계약'으로 바꾸면 '{wd.LINKED_BUDGET_ITEM}' 항목의 예산에 자동 반영됩니다.")
+        st.caption(f"예식장 탭에서 상태를 '계약'으로 바꾸면 '{wd.LINKED_CATEGORY} › {wd.LINKED_ITEM}' 세부항목의 예산에 자동 반영됩니다.")
     shown = wd.apply_link(snap, amount)
     edited = st.data_editor(
         shown, key="budget_editor", num_rows="dynamic", hide_index=True, width="stretch",
-        column_config={"예산": MONEY, "실제 지출": MONEY,
+        column_config={"대분류": st.column_config.SelectboxColumn(options=wd.BUDGET_CATEGORIES, default="기타", required=True),
+                       "세부항목": st.column_config.TextColumn(help="예: 드레스, 항공, 가전"),
+                       "예산": MONEY, "실제 지출": MONEY,
                        "부담": st.column_config.SelectboxColumn(options=wd.BURDEN, default="공동", required=True)})
     to_save = wd.keep_manual_value(edited, snap, amount)
-    recs = to_save.to_dict("records")
-    recs = [{k: (int(v) if hasattr(v, "item") and not isinstance(v, str) else v) for k, v in r.items()} for r in recs]
+    recs = [{k: (int(v) if hasattr(v, "item") and not isinstance(v, str) else v) for k, v in r.items()}
+            for r in to_save.to_dict("records")]
     if recs != st.session_state.get("budget_saved", wd.normalize_budget(snap).to_dict("records")):
         wd.update_doc(docs(), "budget", lambda _d: recs, list, who())
         st.session_state["budget_saved"] = recs
@@ -233,10 +252,13 @@ def budget_tab():
     meta_caption("budget")
 
     summ = wd.budget_summary(wd.apply_link(to_save, amount))
-    c1, c2, c3 = st.columns(3)
-    c1.metric("예산 합계", won(summ["budget"]))
-    c2.metric("실제 지출 합계", won(summ["actual"]))
-    c3.metric("예산 − 지출", won(summ["diff"]) if summ["diff"] >= 0 else "-" + won(-summ["diff"]), delta_color="off")
+    with top:
+        c1, c2, c3 = st.columns(3)
+        c1.metric("예산 합계", won(summ["budget"]))
+        c2.metric("실제 지출 합계", won(summ["actual"]))
+        c3.metric("예산 − 지출", won(summ["diff"]) if summ["diff"] >= 0 else "-" + won(-summ["diff"]), delta_color="off")
+        st.subheader("대분류별 소계")
+        _category_cards(summ["by_category"])
     st.subheader("부담 주체별 합계")
     st.dataframe(summ["by"], hide_index=True, width="stretch",
                  column_config={"예산": st.column_config.NumberColumn(format="localized"),
